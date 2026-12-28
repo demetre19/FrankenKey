@@ -236,11 +236,20 @@ licence-clean corpus, and context-driven real-word correction
 (`fro` → `for`, "I'm form" → "from"). The latter shipped in
 2.0.222; see `PLAN-real-word-typos.md`.
 
-Known scoring error: `Decoder.Geometry.from` centres each row, but
-`Keyboard2View` draws rows from the left edge, so the middle letter row is
-scored a quarter key too far right. Correcting it fixes two cases of the
-on-device correction suite and breaks two others (`ths`, the `lke` preview), so
-the correction costs must be retuned with it.
+Key positions: up to 2.0.222 `Decoder.Geometry.from` centred each row, but
+`Keyboard2View` draws rows from the left edge, so the middle letter row was
+scored a quarter key too far right. 2.0.223 reads rows from the left and lowers
+the substitution base from 1.9 to 1.5 while raising the distance cost from 4 to
+5. Measured on 8,848 simulated typos in film dialogue, with touch points, the
+settings chosen on one half only:
+
+| Typos | 2.0.222 | 2.0.223 |
+|---|---|---|
+| Tuning half: right / wrong word | 3,405 / 223 | 3,426 / 196 |
+| Unseen half: right / wrong word | 3,374 / 236 | 3,391 / 230 |
+
+All 895 correctly typed words in the unseen half stayed unchanged. The two maps
+and their costs belong together: change one, retune the other.
 
 - Ship a pruned word-pair/word-triple model (licence-clean corpus) and
   8-bit log-probability unigrams. Weight language roughly equally with key

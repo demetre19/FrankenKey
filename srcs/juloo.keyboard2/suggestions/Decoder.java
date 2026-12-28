@@ -61,18 +61,18 @@ public final class Decoder
   // Edit costs follow AOSP LatinIME's typing weights, scaled so that an
   // omission costs 6 Q8: insertion 0.72, same-key insertion 0.55, omission
   // 0.47, doubled-letter omission 0.35 and a 0.15 proximity base. Two
-  // deliberate departures, tuned on the androidTest oracles: transposition
-  // stays cheaper than LatinIME's 0.56 because fast typing swaps letters
-  // often, and the per-squared-key distance cost is steeper so an accurate
-  // tap on the neighbouring key (mistaks) prefers a missed letter
+  // deliberate departures, tuned on the androidTest oracles and on simulated
+  // touches: transposition stays cheaper than LatinIME's 0.56 because fast
+  // typing swaps letters often, and distance counts more than the base so an
+  // accurate tap on the neighbouring key (mistaks) prefers a missed letter
   // (mistakes) over a substitution (mistake).
   private static final int OMISSION_COST_Q8 = 6 * Q8;
   private static final int SAME_LETTER_OMISSION_COST_Q8 = 1135;
   private static final int EXTRA_TAP_COST_Q8 = 2384;
   private static final int SAME_LETTER_EXTRA_TAP_COST_Q8 = 1811;
   private static final int TRANSPOSITION_COST_Q8 = 1024;
-  private static final double PROXIMITY_BASE_COST = 1.9;
-  private static final double PROXIMITY_DISTANCE_COST = 4.0;
+  private static final double PROXIMITY_BASE_COST = 1.5;
+  private static final double PROXIMITY_DISTANCE_COST = 5.0;
   private static final int UNKNOWN_SUBSTITUTION_COST_Q8 = 12 * Q8;
   private static final int MAX_SUBSTITUTION_COST_Q8 = 64 * Q8;
   private static final int BEAM_COST_Q8 = 48 * Q8;
@@ -1487,18 +1487,16 @@ public final class Decoder
         || (long)literal.totalQ8 - correction.totalQ8
           < BOUNDARY_PREVIEW_LITERAL_MARGIN_Q8)
       return false;
-    long correctionScore = ranking_total_q8(request, correction);
+    // Any close one-edit word, longer or shorter included (ths: the vs this),
+    // leaves the choice to the full pass.
     for (Candidate candidate : ranked)
     {
       if (candidate == literal || candidate == correction
           || !is_autocorrection_candidate_text(candidate, literal)
           || !is_case_compatible_autocorrection(request, candidate)
-          || candidate.editCount != 1
-          || candidate.editMask != EDIT_SUBSTITUTION
-          || candidate.canonical.codePointCount(
-            0, candidate.canonical.length()) != request.normalizedCodePointCount)
+          || candidate.editCount != 1)
         continue;
-      if (ranking_total_q8(request, candidate) - correctionScore
+      if ((long)candidate.totalQ8 - correction.totalQ8
           < BOUNDARY_PREVIEW_RUNNER_MARGIN_Q8)
         return false;
     }
@@ -3032,7 +3030,8 @@ public final class Decoder
         for (KeyboardData.Row row : layout.rows)
         {
           y += row.shift;
-          float x = Math.max(0f, (layout.keysWidth - row.keysWidth) / 2f);
+          // From the left edge, as Keyboard2View draws it.
+          float x = 0f;
           for (KeyboardData.Key key : row.keys)
           {
             x += key.shift;
@@ -3069,8 +3068,7 @@ public final class Decoder
       return _symbolCodePoints.clone();
     }
 
-    /** Whether two keys touch. [from] centres rows that Keyboard2View draws
-        from the left, up to a quarter key off; the limit allows for it. */
+    /** Whether two keys share an edge. */
     boolean are_neighbours(int first, int second)
     {
       int a = Arrays.binarySearch(_symbolCodePoints, first);
@@ -3080,13 +3078,6 @@ public final class Decoder
       float dx = (_x[a] - _x[b]) / 2f;
       float dy = (_y[a] - _y[b]) / 2f;
       return dx * dx + dy * dy <= NEIGHBOUR_SQUARED_KEYS;
-    }
-
-    int fixed_substitution_cost_q8(int sourceCodePoint,
-        int targetCodePoint)
-    {
-      return substitution_cost_q8(sourceCodePoint, targetCodePoint, -1, null,
-          0f, 0f);
     }
 
     public Cdict.SpatialQuery spatial_query(long sequence,

@@ -4,6 +4,12 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## 2.0.223 — version code 10223 — 2026-12-28
+
+- **Autocorrect knows where your keys really are:** the A to L row was measured a quarter of a key too far right. It now matches the keyboard you see, so a slip onto a neighbouring key is judged by the true distance.
+- **Slightly better corrections:** in our typo tests more words came out right and fewer turned into the wrong word. Where you touch a key counts too: `ths` becomes `this`, unless you hit the top of the `s`, near `e`; then it becomes `the`.
+
+
 ## 2.0.222 — version code 10222 — 2026-12-28
 
 - **Fixes typos that are real words:** `one or the best` becomes `one of the best`, and `I'm form London` becomes `I'm from London`, once the words after the slip show what you meant. `one or the other` and `tea or coffee` stay as typed.

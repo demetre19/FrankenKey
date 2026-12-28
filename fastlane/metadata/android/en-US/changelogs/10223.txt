@@ -1,0 +1,2 @@
+- Autocorrect knows where your keys really are: the A to L row was measured a quarter of a key too far right. It now matches the keyboard you see, so a slip onto a neighbouring key is judged by the true distance.
+- Slightly better corrections: in our typo tests more words came out right and fewer turned into the wrong word. Where you touch a key counts too: `ths` becomes `this`, unless you hit the top of the `s`, near `e`; then it becomes `the`.

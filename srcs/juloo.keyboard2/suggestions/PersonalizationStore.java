@@ -1834,11 +1834,10 @@ public final class PersonalizationStore
     int learned = single_substitution_index(pair.sourceCodePoints,
         pair.targetCodePoints);
     return current == learned
-      && geometry.fixed_substitution_cost_q8(sourceCodePoints[current],
-          pair.targetCodePoints[current]) <= RELATED_SUBSTITUTION_COST_Q8
-      && geometry.fixed_substitution_cost_q8(
-          pair.sourceCodePoints[learned], pair.targetCodePoints[learned])
-        <= RELATED_SUBSTITUTION_COST_Q8;
+      && geometry.are_neighbours(sourceCodePoints[current],
+          pair.targetCodePoints[current])
+      && geometry.are_neighbours(pair.sourceCodePoints[learned],
+          pair.targetCodePoints[learned]);
   }
 
   private static int single_substitution_index(int[] source, int[] target)
@@ -1983,9 +1982,6 @@ public final class PersonalizationStore
   private static final int MAX_CONTEXTUAL_CORRECTIONS = 512;
   private static final int MAX_REPLACEMENT_RULES = 512;
   private static final int CORRECTION_WEIGHT_CAP = 8;
-  /** Fixed key-pair cost that still means "adjacent key": neighbours cost
-      5.9 Q8 (side) and 6.9 Q8 (diagonal); the next ring costs 14.9 Q8+. */
-  private static final int RELATED_SUBSTITUTION_COST_Q8 = 7 * 256;
   private static final int MIN_TOUCH_SAMPLES = 20;
   private static final int MAX_TOUCH_SAMPLES = 4096;
   private static final float MAX_TOUCH_OFFSET = 0.2f;
