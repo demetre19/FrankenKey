@@ -18,6 +18,8 @@
 
 - `gen_word_bigrams.py BIGRAM_WORDLIST.combined DICT.dict OUT.bin` writes ranked top-3 continuations for head words with frequency ≥ 80, aligned to a Cdict (deterministic).
 
+- `gen_context_words.py` writes `context_words.bin` (own word list; ranked words after the last two words, the last word, a sentence start, and any word) from the pinned Tatoeba export; output is deterministic and leaves out profanity.
+
 ## Work Guidance
 
 - Keep scripts simple and root-runnable unless documented otherwise.

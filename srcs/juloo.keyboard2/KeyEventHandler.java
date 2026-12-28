@@ -81,6 +81,10 @@ public final class KeyEventHandler
       [schedule_backspace_fallback]. */
   private long _backspace_fallback_generation = 0;
   private static final int DELETE_WORDS_CONTEXT_LIMIT = 4096;
+  /** Text [send_text] is about to insert, while the word tracker reacts. */
+  private String _text_being_inserted = null;
+  /** Cursor just after a suggestion's automatic space, or -1. */
+  private int _suggestion_space_cursor = -1;
   private static final int DELETE_WORDS_CURSOR_LOCAL = -1;
   private static final int DELETE_WORDS_TRACKED_TERMINAL = -2;
   private static final int SELECT_WORDS_BEFORE_SENTENCES = 3;
@@ -331,7 +335,9 @@ public final class KeyEventHandler
     if (_config != null && _config.device_locales != null
         && _config.device_locales.default_ != null)
       locale = Locale.forLanguageTag(_config.device_locales.default_.lang_tag);
-    return EditorContext.capture(info, conn, locale);
+    EditorContext context = EditorContext.capture(info, conn, locale);
+    return _text_being_inserted == null ? context
+      : context.with_inserted(_text_being_inserted);
   }
 
   void update_editor_context()
@@ -749,6 +755,32 @@ public final class KeyEventHandler
     else
       stage_pending_replacement(token, undo_token, snapshot.word, text, " ",
           false);
+    note_suggestion_space();
+  }
+
+  /** Remember the space a suggestion added, so a habitual space press right
+      after it is not read as a double space (". "). */
+  private void note_suggestion_space()
+  {
+    _suggestion_space_cursor = plain_cursor();
+  }
+
+  /** True once, when the cursor still follows a suggestion's own space. */
+  private boolean take_suggestion_space()
+  {
+    int cursor = _suggestion_space_cursor;
+    _suggestion_space_cursor = -1;
+    return cursor >= 0 && cursor == plain_cursor()
+      && has_plain_space_before_cursor();
+  }
+
+  /** Cursor offset, or -1 with a selection or an unreadable editor. */
+  private int plain_cursor()
+  {
+    InputConnection conn = _recv.getCurrentInputConnection();
+    ExtractedText et = conn == null ? null : get_cursor_pos(conn);
+    return et != null && et.selectionStart == et.selectionEnd
+      ? et.selectionStart : -1;
   }
 
   /**
@@ -915,6 +947,7 @@ public final class KeyEventHandler
     if (!conn.commitText(insertion, 1))
       return false;
     _typedword.typed(insertion, null);
+    note_suggestion_space();
     return true;
   }
 
@@ -2032,6 +2065,7 @@ public final class KeyEventHandler
   boolean send_text(String text, TouchTrace.Entry touch)
   {
     cancel_pending_backspace_fallback();
+    _suggestion_space_cursor = -1;
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return false;
@@ -2050,7 +2084,12 @@ public final class KeyEventHandler
         capture_manual_correction_source();
       _autocap.typed(text);
       if (!replacing_selection)
-        _typedword.typed(text, touch);
+      {
+        // The word tracker requests suggestions before the editor changes.
+        _text_being_inserted = text;
+        try { _typedword.typed(text, touch); }
+        finally { _text_being_inserted = null; }
+      }
       inserted = SnippetInserter.insert(conn, text);
       if (inserted && replacing_selection)
       {
@@ -2988,6 +3027,8 @@ public final class KeyEventHandler
     if (should_normalize_prose_spacing())
     {
       commit_pending_replacement();
+      if (take_suggestion_space())
+        return;
       if (has_plain_space_before_cursor()
           && _config != null && _config.double_space_period)
       {
@@ -3001,6 +3042,7 @@ public final class KeyEventHandler
 
   void send_backspace()
   {
+    _suggestion_space_cursor = -1;
     if (uses_termux_raw_events())
     {
       if (send_untracked_key_down_up(KeyEvent.KEYCODE_DEL))

@@ -214,6 +214,23 @@ only for the 4,096 Tatoeba short-word rows. In ranking, continuations add
 a capped context bonus. On the offline sets this left correction metrics
 unchanged; they mostly lack preceding context.
 
+**Shipped second step:** `context_words.bin` (1 MB per locale, built from
+the Tatoeba export already credited) predicts from the last two words, and
+the strip ranks words that continue the typed letters by use instead of
+charging each missing letter as a typo. On film dialogue the tables were not
+built from, the intended word was among the first three:
+
+| Letters typed | Before | After |
+|---|---|---|
+| 0 | 15.8 % | 21.0 % |
+| 1 | 0 % (strip hidden) | 46.2 % |
+| 2 | 22.3 % | 57.5 % |
+| 3 | 34.6 % | 69.0 % |
+
+On 2,676 generated one-slip typos, right corrections went from 2,247 to
+2,272, wrong ones from 158 to 153, and changed valid words from 15 to 14 of
+1,218.
+
 Still open for a full language model: real n-gram probabilities from a
 licence-clean corpus, and context-driven real-word correction
 (`fro` → `for`, "I'm form" → "from").

@@ -18,6 +18,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import juloo.keyboard2.suggestions.LanguageModel;
+import juloo.keyboard2.suggestions.ContextWords;
 import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.PersonalizationStore;
 import juloo.keyboard2.suggestions.SharedDecoder;
@@ -902,6 +904,130 @@ public class KeyEventHandlerAutocorrectContractTest
     assertEquals("A suggestion tap must still replace the whole editor word"
         + " when the tracker lost the first character.",
         "demetre19@gmail.com ", harness.receiver.input.text.toString());
+  }
+
+  @Test
+  public void predictions_continue_after_every_kind_of_word() throws Exception
+  {
+    Harness harness = predictionHarness("this is ");
+    assertPredicts(harness, "a");
+    for (int i = 0; i < 8; i++)
+    {
+      Decoder.Result shown = predictions(harness);
+      harness.handler.suggestion_entered(shown.key, shown.words()[0].surface);
+      assertTrue("Tapping a prediction must bring up the next ones after \""
+          + harness.receiver.input.text + "\".",
+          predictions(harness).words().length >= 3);
+    }
+    assertTrue("An unknown word must not empty the strip.",
+        predictions(predictionHarness("xqzzt ")).words().length >= 3);
+  }
+
+  @Test
+  public void predictions_follow_the_editor_not_the_typing_history()
+      throws Exception
+  {
+    Harness sentence = predictionHarness("we are done");
+    type(sentence, ". ");
+    assertEquals("A new sentence starts with a capital.", "The",
+        predictions(sentence).words()[1].surface);
+
+    Harness moved = predictionHarness("this is  morning");
+    moved.receiver.input.setSelection(8, 8);
+    moved.handler.selection_updated(16, 8, 8);
+    assertPredicts(moved, "a");
+
+    Harness emptied = predictionHarness("this is ");
+    emptied.receiver.input.text.setLength(0);
+    emptied.receiver.input.setSelection(0, 0);
+    emptied.handler.selection_updated(8, 0, 0);
+    assertEquals("An empty field keeps its own controls.", 0,
+        predictions(emptied).words().length);
+  }
+
+  @Test
+  public void space_after_a_suggestion_is_not_a_double_space()
+      throws Exception
+  {
+    Harness harness = harness("wor", false, true);
+    harness.handler.suggestion_entered(harness.key, "word");
+
+    harness.handler.handle_space_bar();
+    assertEquals("The suggestion already added this space.", "word ",
+        harness.receiver.input.text.toString());
+
+    harness.handler.handle_space_bar();
+    assertEquals("A second press is a deliberate double space.", "word. ",
+        harness.receiver.input.text.toString());
+
+    Harness typed = harness("wor", false, true);
+    typed.handler.suggestion_entered(typed.key, "word");
+    type(typed, "a");
+    typed.handler.handle_space_bar();
+    assertEquals("Later spaces are ordinary spaces.", "word a ",
+        typed.receiver.input.text.toString());
+  }
+
+  private Harness predictionHarness(String text) throws Exception
+  {
+    Harness harness = harness(text, true, true);
+    harness.receiver.editorInfo.inputType =
+      android.text.InputType.TYPE_CLASS_TEXT;
+    install_predictions(harness.decoder);
+    harness.handler.update_editor_context();
+    harness.handler._current_request_key = harness.decoder.request(
+        harness.session, getTypedWord(harness.handler).snapshot());
+    return harness;
+  }
+
+  /** Loads the bundled table directly: a language pack also loads the spelling
+      library, which only exists on Android. */
+  private static void install_predictions(SharedDecoder decoder)
+      throws Exception
+  {
+    Field field = SharedDecoder.class.getDeclaredField("_workerResources");
+    field.setAccessible(true);
+    Object resources = field.get(decoder);
+    Field model = resources.getClass().getDeclaredField("languageModel");
+    model.setAccessible(true);
+    model.set(resources, LanguageModel.load(new java.io.File(
+            "assets/language_packs/en_AU/next_words.tsv")).with_context_words(
+          ContextWords.load(new java.io.File(
+              "assets/language_packs/en_AU/context_words.bin"))));
+  }
+
+  private static void type(Harness harness, String text) throws Exception
+  {
+    for (char c : text.toCharArray())
+    {
+      harness.handler.key_up(c == ' ' ? KeyValue.getSpecialKeyByName("space")
+          : KeyValue.makeCharKey(c), Pointers.Modifiers.EMPTY, null);
+      // A space waits for the finished word to be checked.
+      long deadline = System.nanoTime() + 3_000_000_000L;
+      while (!harness.receiver.input.text.toString().endsWith("" + c)
+          && System.nanoTime() < deadline)
+      {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        Thread.sleep(2L);
+      }
+    }
+  }
+
+  private static Decoder.Result predictions(Harness harness) throws Exception
+  {
+    // The typed word is re-read shortly after the editor changes.
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(
+        java.time.Duration.ofMillis(100));
+    return awaitResult(harness.decoder, harness.decoder.current_key());
+  }
+
+  private static void assertPredicts(Harness harness, String expected)
+      throws Exception
+  {
+    Decoder.Candidate[] words = predictions(harness).words();
+    assertTrue("Expected predictions after \"" + harness.receiver.input.text
+        + "\".", words.length > 0);
+    assertEquals(expected, words[0].surface);
   }
 
   private static CurrentlyTypedWord getTypedWord(KeyEventHandler handler)

@@ -30,6 +30,8 @@ public final class EditorContext
   public final boolean noPersonalizedLearning;
   /** Up to 256 UTF-16 units of text before the cursor. Never null. */
   public final String textBeforeCursor;
+  /** False when the editor did not return the text before the cursor. */
+  final boolean readable;
   /** Up to 64 UTF-16 units of text after the cursor. Never null. */
   public final String textAfterCursor;
   /** Might be null when no subtype locale is selected. */
@@ -39,16 +41,98 @@ public final class EditorContext
   static final int AFTER_LIMIT = 64;
 
   public static final EditorContext EMPTY = new EditorContext(
-      EditorClass.OTHER, false, "", "", null);
+      EditorClass.OTHER, false, null, null, null);
 
   public EditorContext(EditorClass editorClass_, boolean noPersonalizedLearning_,
       String textBeforeCursor_, String textAfterCursor_, Locale locale_)
   {
     editorClass = editorClass_;
     noPersonalizedLearning = noPersonalizedLearning_;
+    readable = textBeforeCursor_ != null;
     textBeforeCursor = textBeforeCursor_ == null ? "" : textBeforeCursor_;
     textAfterCursor = textAfterCursor_ == null ? "" : textAfterCursor_;
     locale = locale_;
+  }
+
+  /** This context once [text] is inserted at the cursor. */
+  public EditorContext with_inserted(String text)
+  {
+    return readable ? new EditorContext(editorClass, noPersonalizedLearning,
+        textBeforeCursor + text, textAfterCursor, locale) : this;
+  }
+
+  /**
+   * The two words before the one being typed, as {prior, previous}, each null
+   * when a sentence break or unknown text comes first. Null when this editor
+   * cannot tell (unreadable, or holds no running text), so callers keep the
+   * context they tracked.
+   */
+  String[] words_before(String typed)
+  {
+    if (!readable || !holds_running_text())
+      return null;
+    int end = typed_start(typed);
+    if (end < 0)
+      return null;
+    int previousEnd = skip_word_gap(end);
+    int previousStart = word_start(previousEnd);
+    if (previousStart == previousEnd)
+      return new String[] { null, null };
+    int priorEnd = skip_word_gap(previousStart);
+    int priorStart = priorEnd == previousStart
+      ? priorEnd : word_start(priorEnd);
+    return new String[] {
+      priorStart == priorEnd ? null : context_word(priorStart, priorEnd),
+      context_word(previousStart, previousEnd) };
+  }
+
+  /** True when text precedes the word being typed. */
+  boolean has_text_before(String typed)
+  {
+    int end = holds_running_text() ? typed_start(typed) : -1;
+    return end > 0 && textBeforeCursor.substring(0, end).trim().length() > 0;
+  }
+
+  boolean holds_running_text()
+  {
+    return editorClass != EditorClass.TERMINAL
+      && editorClass != EditorClass.EMAIL && editorClass != EditorClass.URI;
+  }
+
+  private int typed_start(String typed)
+  {
+    return textBeforeCursor.endsWith(typed)
+      ? textBeforeCursor.length() - typed.length() : -1;
+  }
+
+  private String context_word(int start, int end)
+  {
+    return Decoder.normalize_correction_text(
+        textBeforeCursor.substring(start, end).replace('\u2019', '\''));
+  }
+
+  private int skip_word_gap(int end)
+  {
+    while (end > 0
+        && " \t\u00a0,\"()-\u201c\u201d".indexOf(textBeforeCursor.charAt(end - 1))
+          >= 0)
+      end--;
+    return end;
+  }
+
+  private int word_start(int end)
+  {
+    int start = end;
+    while (start > 0 && is_word_char(textBeforeCursor.charAt(start - 1)))
+      start--;
+    return start;
+  }
+
+  private static boolean is_word_char(char c)
+  {
+    return Character.isLetterOrDigit(c) || Character.isSurrogate(c)
+      || c == '\'' || c == '\u2019'
+      || Character.getType(c) == Character.NON_SPACING_MARK;
   }
 
   /** Read the editor state. Must be called on the IME main thread. */
@@ -67,7 +151,7 @@ public final class EditorContext
       after = conn.getTextAfterCursor(AFTER_LIMIT, 0);
     }
     return new EditorContext(cls, noLearning,
-        before == null ? "" : before.toString(),
+        before == null ? null : before.toString(),
         after == null ? "" : after.toString(), locale);
   }
 

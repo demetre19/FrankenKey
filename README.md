@@ -83,7 +83,8 @@ Passwords, structured fields, terminals, and other unsafe editors are excluded f
 
 Suggestions and autocorrect are separate controls, and both are enabled by default.
 
-- **Suggestions** help complete the word you are typing and, after you commit a word, surface ranked predictions for the likely next word.
+- **Suggestions** offer the whole word from the first letter you type and, after each word, predict the likely next one from the two words before the cursor. You can write by tapping one prediction after another. Prediction runs on the phone and saves nothing you type.
+- Tapping a suggestion adds a space for you; pressing Space straight afterwards does not add a second one or a full stop.
 - **Swipe right about one key-width from any letter key** to accept the highlighted suggestion; it replaces the whole word you typed. The spacebar and the G trackpad are excluded so cursor drags keep working.
 - Swipe left across the suggestion row to bring the next three ranked words in from the right; swipe right to return to the first three.
 - **Autocorrect** fixes high-confidence mistakes when you finish a word with Space, Shift+Enter, or supported punctuation.

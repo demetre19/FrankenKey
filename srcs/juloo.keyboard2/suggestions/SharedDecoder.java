@@ -940,7 +940,8 @@ public final class SharedDecoder implements AutoCloseable
     Decoder.RequestKey key = new Decoder.RequestKey(_sessionEpoch,
         ++_requestGeneration, word.revision, _resourceEpoch, _layoutEpoch,
         _configEpoch, _personalizationEpoch);
-    Decoder.Request request = new Decoder.Request(key, word, _geometry, _config);
+    Decoder.Request request = new Decoder.Request(key, word, _geometry, _config,
+        _latestEditorContext);
     return new PendingDecode(request, _resources, _personalizationSpecEpoch,
         _personalization, _latestEditorContext);
   }
@@ -1064,7 +1065,9 @@ public final class SharedDecoder implements AutoCloseable
 
   private static boolean has_word_evidence(Decoder.Candidate candidate)
   {
-    return candidate.recognized || candidate.unigramCount > 0;
+    // Predictions only come from packaged or learned vocabulary.
+    return candidate.recognized || candidate.unigramCount > 0
+      || candidate.role == Decoder.Role.NEXT_WORD;
   }
 
   private String accepted_correction_source_locked(Decoder.RequestKey key,
@@ -1437,6 +1440,22 @@ public final class SharedDecoder implements AutoCloseable
         Logs.exn("Failed to load word bigrams", e);
       }
     }
+    if (resources.languagePack != null
+        && resources.languagePack.context_words != null)
+    {
+      try
+      {
+        LanguageModel base = next.languageModel == null
+          ? LanguageModel.empty() : next.languageModel;
+        next.languageModel = base.with_context_words(
+            ContextWords.load(resources.languagePack.context_words));
+      }
+      catch (Exception e)
+      {
+        // Predictions fall back to the short-word and dictionary tables.
+        Logs.exn("Failed to load context words", e);
+      }
+    }
     _workerResources = next;
     synchronized (_lock)
     {
@@ -1487,6 +1506,11 @@ public final class SharedDecoder implements AutoCloseable
       _workerPersonalizationEpoch =
         envelope.request.key.personalizationEpoch;
     }
+
+    String[] context = envelope.editorContext.words_before(
+        envelope.request.typed);
+    if (context != null)
+      _workerPersonalization.set_context(context[0], context[1]);
 
     Decoder.Result result = null;
     boolean boundaryPreview = false;

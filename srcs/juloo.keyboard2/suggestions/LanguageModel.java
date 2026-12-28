@@ -24,33 +24,49 @@ public final class LanguageModel
   private final Map<String, Map<String, Integer>> _trigrams;
   private final WordFrequencies _unigrams;
   private final WordBigrams _wordBigrams;
+  private final ContextWords _contextWords;
 
   private LanguageModel(Map<String, Map<String, Integer>> bigrams,
       Map<String, Map<String, Integer>> trigrams)
   {
-    this(bigrams, trigrams, null, null);
+    this(bigrams, trigrams, null, null, ContextWords.empty());
   }
 
   private LanguageModel(Map<String, Map<String, Integer>> bigrams,
       Map<String, Map<String, Integer>> trigrams, WordFrequencies unigrams,
-      WordBigrams wordBigrams)
+      WordBigrams wordBigrams, ContextWords contextWords)
   {
     _bigrams = bigrams;
     _trigrams = trigrams;
     _unigrams = unigrams;
     _wordBigrams = wordBigrams;
+    _contextWords = contextWords;
   }
 
   /** The same model plus unigram frequencies for the main Cdict. */
   public LanguageModel with_unigrams(WordFrequencies unigrams)
   {
-    return new LanguageModel(_bigrams, _trigrams, unigrams, _wordBigrams);
+    return new LanguageModel(_bigrams, _trigrams, unigrams, _wordBigrams,
+        _contextWords);
   }
 
   /** The same model plus ranked Cdict-indexed continuations. */
   public LanguageModel with_word_bigrams(WordBigrams wordBigrams)
   {
-    return new LanguageModel(_bigrams, _trigrams, _unigrams, wordBigrams);
+    return new LanguageModel(_bigrams, _trigrams, _unigrams, wordBigrams,
+        _contextWords);
+  }
+
+  /** The same model plus the packaged next-word context table. */
+  public LanguageModel with_context_words(ContextWords contextWords)
+  {
+    return new LanguageModel(_bigrams, _trigrams, _unigrams, _wordBigrams,
+        contextWords);
+  }
+
+  ContextWords context_words()
+  {
+    return _contextWords;
   }
 
   /** Ranked continuation Cdict indexes for a head Cdict index. */

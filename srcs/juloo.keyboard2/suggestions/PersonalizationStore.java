@@ -1009,6 +1009,14 @@ public final class PersonalizationStore
     return _prior_word;
   }
 
+  /** Follow the editor: the two words before the one being typed, each null
+      when absent. Kept in memory only. */
+  void set_context(String prior, String last)
+  {
+    _prior_word = prior;
+    _last_word = last;
+  }
+
   public void reset_context()
   {
     if (_last_word == null && _prior_word == null)

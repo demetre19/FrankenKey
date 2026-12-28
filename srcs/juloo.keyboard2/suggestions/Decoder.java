@@ -111,6 +111,22 @@ public final class Decoder
       scale (14.5, 13.5, 12.5): strong short-word priors (14+) still lead,
       the bulk of weaker ones follow; trigram context is added first. */
   private static final int[] NEXT_WORD_FOLLOWER_WEIGHTS = { 29, 27, 25 };
+  /** Strip cost of each letter still to be typed: small, because typing part
+      of a word is not a mistake. */
+  private static final int COMPLETION_CHAR_Q8 = 16;
+  private static final int COMPLETION_CONTEXT_Q8 = 6 * Q8;
+  private static final int COMPLETION_CONTEXT_STEP_Q8 = Q8 / 2;
+  /** Strip cost of a word that changes the typed letters. */
+  private static final int STRIP_CORRECTION_Q8 = 4 * Q8;
+  /** Wordlist frequency a taught word competes at against dictionary words;
+      addresses get none, so they follow the common words. */
+  private static final int TAUGHT_COMPLETION_FREQUENCY = 150;
+  private static final int UNTYPED_CAPS_PENALTY_Q8 = 6 * Q8;
+  private static final int MAX_COMPLETION_POOL = 16;
+  /** Wordlist frequency lead (0..255) that makes a rarer repair implausible. */
+  private static final int COMMON_REPAIR_GAP = 60;
+  /** Predictions the strip always tries to offer after existing text. */
+  private static final int MIN_NEXT_WORDS = 3;
   private static final int MAX_CORRECTION_WEIGHT = 8;
   private static final int CORRECTION_BONUS_Q8 = 3 * Q8;
   private static final int PROTECTED_LITERAL_EXACT_EVENTS = 4;
@@ -549,6 +565,14 @@ public final class Decoder
       autocorrection = choose_replacement_autocorrection(
           replacementRule, request, ranked, literalCandidate,
           autocorrectEnabled);
+    else if (!fast && !boundaryPreview && autocorrectEnabled
+        && literalCandidate != null && !literalCandidate.recognized
+        && !literalCandidate.learned)
+      autocorrection = autocorrection == null
+        ? expected_word_repair(request, ranked, literalCandidate,
+            failure.failure, languageModel, priorWord, previousWord)
+        : prefer_common_repair(request, ranked, literalCandidate,
+            autocorrection);
     boolean replacementApplied = replacementRule != null
       && autocorrection != null;
     boolean whitelistApplied = autocorrection != null
@@ -577,8 +601,43 @@ public final class Decoder
       // A valid literal with a packaged shortcut (cant -> can't) is kept on
       // separators but its shortcut leads the strip for explicit acceptance.
       promote_candidate(ranked, whitelistCanonical);
-    Candidate[] words = displayEnabled && inputLength >= 2
-      ? visible_words(ranked, request, personalization) : new Candidate[0];
+    List<Candidate> shown = ranked;
+    if (displayEnabled && generateCandidates && replacementRule == null
+        && (request.editorContext == null
+          || request.editorContext.holds_running_text()))
+    {
+      Candidate first = ranked.get(0);
+      boolean keepFirst = autocorrection != null
+        || first.canonical.equals(whitelistCanonical)
+        || (first == literalCandidate && inputLength >= 3
+            && (first.recognized || first.learned));
+      try
+      {
+        shown = with_completions(request, ranked, keepFirst, dictionary,
+            languageModel, personalization, priorWord, previousWord,
+            previousFollowers, failure);
+        first = shown.get(0);
+        if (!keepFirst && first != literalCandidate && literalCandidate != null
+            && !literalCandidate.recognized && !literalCandidate.learned
+            && !first.canonical.startsWith(request.normalized))
+        {
+          if (shown == ranked)
+            shown = new ArrayList<Candidate>(ranked);
+          promote_candidate(shown, prefer_common_repair(request, ranked,
+                literalCandidate, first).canonical);
+        }
+      }
+      catch (IllegalStateException e)
+      {
+        failure.corrupt();
+      }
+      catch (RuntimeException e)
+      {
+        failure.resource();
+      }
+    }
+    Candidate[] words = displayEnabled && (inputLength >= 2 || shown != ranked)
+      ? visible_words(shown, request, personalization) : new Candidate[0];
 
     boolean autocorrectionComplete = fast
       ? is_proven_fast_autocorrection(autocorrection)
@@ -586,6 +645,131 @@ public final class Decoder
     return new Result(request.key, request.typed, words, emoji,
         present_candidate(literalCandidate, request, false), autocorrection,
         autocorrectionComplete, failure.complete(), failure.failure);
+  }
+
+  /**
+   * Strip order for a word that may be unfinished. Autocorrect treats every
+   * missing letter as a typo; here words that continue the typed letters cost
+   * almost nothing and compete on how common they are and how well they follow
+   * the previous words. Never affects what a separator commits. Returns
+   * [ranked] itself when nothing continues the typed letters.
+   */
+  private static List<Candidate> with_completions(Request request,
+      List<Candidate> ranked, boolean keepFirst, Cdict dictionary,
+      LanguageModel languageModel, PersonalizationStore personalization,
+      String priorWord, String previousWord, int[] previousFollowers,
+      FailureState failure)
+  {
+    if (dictionary == null || languageModel == null)
+      return ranked;
+    String prefix = request.normalized;
+    ContextWords context = languageModel.context_words();
+    List<String> following = context.following(priorWord, previousWord);
+    Map<String, Accumulator> pool = new HashMap<String, Accumulator>();
+    for (String surface : following)
+      add_completion(pool, dictionary, prefix, surface);
+    for (String surface : context.completions(prefix, MAX_COMPLETION_POOL))
+      add_completion(pool, dictionary, prefix, surface);
+    for (int index : previousFollowers)
+      add_completion(pool, dictionary, prefix, dictionary.word(index));
+    for (int index : dictionary.suffixes(dictionary.find(prefix),
+          MAX_COMPLETION_POOL))
+      add_completion(pool, dictionary, prefix, dictionary.word(index));
+    // Rescored here, or the correction search's prior would favour them.
+    for (Candidate candidate : ranked)
+      add_completion(pool, dictionary, prefix, candidate.surface);
+
+    final Map<String, Long> costs = new HashMap<String, Long>();
+    List<Candidate> shown =
+      new ArrayList<Candidate>(ranked.size() + pool.size());
+    for (Candidate candidate : ranked)
+    {
+      if (pool.containsKey(candidate.canonical)
+          && !(keepFirst && candidate == ranked.get(0)))
+        continue;
+      shown.add(candidate);
+      costs.put(candidate.canonical, strip_cost(request, candidate, prefix));
+    }
+    for (Accumulator accumulator : pool.values())
+    {
+      if (costs.containsKey(accumulator.canonical))
+        continue;
+      add_unigram_frequency(accumulator, languageModel);
+      add_personalization_metadata(accumulator, personalization,
+          languageModel, priorWord, previousWord, failure);
+      add_context_follower_weight(accumulator, previousFollowers);
+      Candidate candidate = accumulator.to_candidate(Score.EXACT);
+      shown.add(candidate);
+      costs.put(candidate.canonical, strip_cost(request, candidate, prefix));
+    }
+    if (shown.size() == ranked.size() && pool.isEmpty())
+      return ranked;
+    for (int rank = 0; rank < following.size(); rank++)
+    {
+      String canonical = normalize(following.get(rank));
+      Long cost = costs.get(canonical);
+      if (cost != null)
+        costs.put(canonical, cost - Math.max(0, COMPLETION_CONTEXT_Q8
+              - rank * COMPLETION_CONTEXT_STEP_Q8));
+    }
+    if (keepFirst)
+      costs.put(ranked.get(0).canonical, Long.MIN_VALUE);
+    Collections.sort(shown, new Comparator<Candidate>()
+        {
+          @Override
+          public int compare(Candidate a, Candidate b)
+          {
+            int result = Long.compare(costs.get(a.canonical),
+                costs.get(b.canonical));
+            return result != 0 ? result
+              : code_point_compare(a.canonical, b.canonical);
+          }
+        });
+    return shown;
+  }
+
+  private static void add_completion(Map<String, Accumulator> pool,
+      Cdict dictionary, String prefix, String surface)
+  {
+    String canonical = normalize(surface);
+    if (canonical.length() <= prefix.length()
+        || !canonical.startsWith(prefix) || pool.containsKey(canonical))
+      return;
+    Cdict.Result found = dictionary.find(surface);
+    if (!found.found)
+      found = dictionary.find(canonical);
+    if (!found.found)
+      return;
+    Accumulator candidate = accumulator_for(pool, surface);
+    if (candidate == null)
+      return;
+    candidate.sourceMask |= SOURCE_CDICT_PREFIX;
+    candidate.set_prefix(surface, pool.size(), found.index,
+        dictionary.freq(found.index));
+  }
+
+  private static long strip_cost(Request request, Candidate candidate,
+      String prefix)
+  {
+    boolean continues = candidate.canonical.length() > prefix.length()
+      && candidate.canonical.startsWith(prefix);
+    long cost = continues
+      ? (long)candidate.totalQ8 - candidate.spatialQ8
+        + COMPLETION_CHAR_Q8
+          * (long)(candidate.canonical.length() - prefix.length())
+      : ranking_total_q8(request, candidate)
+        + ((candidate.sourceMask & SOURCE_LITERAL) != 0
+            ? 0 : STRIP_CORRECTION_Q8);
+    if (continues && !candidate.recognized
+        && candidate.canonical.indexOf('.') < 0
+        && candidate.canonical.indexOf('@') < 0)
+      cost -= UNIGRAM_FREQUENCY_WEIGHT * TAUGHT_COMPLETION_FREQUENCY;
+    if ((candidate.sourceMask & SOURCE_LITERAL) == 0
+        && candidate.canonical.length() > 1
+        && casing(candidate.surface) == Casing.UPPER
+        && casing(request.typed) != Casing.UPPER)
+      cost += UNTYPED_CAPS_PENALTY_Q8;
+    return cost;
   }
 
   private static List<Candidate> rank_candidates(Request request,
@@ -676,6 +860,9 @@ public final class Decoder
       if (languageModel != null && previous != null)
       {
         String prior = personalization.previous_previous_word();
+        add_next_words(words, seen,
+            languageModel.context_words().following(prior, previous),
+            MAX_VISIBLE_WORDS);
         add_model_next_words(words, seen,
             languageModel.following(prior, previous));
         Map<String, Integer> following = new HashMap<String, Integer>();
@@ -692,6 +879,16 @@ public final class Decoder
           following.put(surface, NEXT_WORD_FOLLOWER_WEIGHTS[rank]);
         }
         add_model_next_words(words, seen, following);
+        add_next_words(words, seen,
+            languageModel.context_words().common_words(), MIN_NEXT_WORDS);
+      }
+      else if (languageModel != null && request.editorContext != null
+          && request.editorContext.has_text_before(""))
+      {
+        List<String> starters = new ArrayList<String>();
+        for (String word : languageModel.context_words().sentence_starters())
+          starters.add(match_case("Aa", word));
+        add_next_words(words, seen, starters, MIN_NEXT_WORDS);
       }
       return new Result(request.key, request.typed,
           words.toArray(new Candidate[0]), null, null, null, true,
@@ -732,12 +929,32 @@ public final class Decoder
         continue;
       String surface = "i'm".equals(canonical) ? "I'm"
         : ("i".equals(canonical) ? "I" : row.getKey());
-      int weight = row.getValue();
-      words.add(new Candidate(canonical, surface, SOURCE_CONTEXT, -1, 0,
-          words.size(), 0, weight, 0, 0, 0, 0, 0, 0,
-          clamp_score(-(long)384 * count_level(weight)), Role.NEXT_WORD,
-          false, false, true));
+      words.add(next_word(canonical, surface, words.size(), row.getValue()));
     }
+  }
+
+  /** Append [surfaces], best first, until [limit] words are listed. */
+  private static void add_next_words(List<Candidate> words, Set<String> seen,
+      List<String> surfaces, int limit)
+  {
+    for (String surface : surfaces)
+    {
+      if (words.size() >= limit)
+        return;
+      String canonical = normalize(surface);
+      if (seen.add(canonical))
+        words.add(next_word(canonical, surface, words.size(),
+              MAX_VISIBLE_WORDS));
+    }
+  }
+
+  private static Candidate next_word(String canonical, String surface,
+      int rank, int weight)
+  {
+    return new Candidate(canonical, surface, SOURCE_CONTEXT, -1, 0, rank, 0,
+        weight, 0, 0, 0, 0, 0, 0,
+        clamp_score(-(long)384 * count_level(weight)), Role.NEXT_WORD, false,
+        false, true);
   }
 
   private static Candidate finish_literal_only(Accumulator literal,
@@ -1682,6 +1899,53 @@ public final class Decoder
     return tied ? null : selected;
   }
 
+  /** Settles a misspelling the spelling evidence leaves open with the one-edit
+      word that most often follows the previous words. */
+  private static Candidate expected_word_repair(Request request,
+      List<Candidate> ranked, Candidate literal, Failure failure,
+      LanguageModel languageModel, String priorWord, String previousWord)
+  {
+    if (languageModel == null || request.codePointCount < 3
+        || !is_autocorrection_source_text(request)
+        || casing(request.typed) == Casing.MIXED
+        || (failure != Failure.NONE && failure != Failure.NATIVE_TRUNCATED))
+      return null;
+    for (String surface : languageModel.context_words()
+        .following(priorWord, previousWord))
+    {
+      Candidate candidate = candidate_for_canonical(ranked,
+          normalize(surface));
+      if (candidate != null && candidate.recognized
+          && candidate.editCount == 1
+          && is_autocorrection_candidate_text(candidate, literal)
+          && is_case_compatible_autocorrection(request, candidate)
+          && !is_short_prefix_completion(request, candidate))
+        return present_candidate(candidate, request, true);
+    }
+    return null;
+  }
+
+  /** Replaces a rare correction (lke -> lek) with a far more common word that
+      is also one edit away (like). Learned and packaged rules stand. */
+  private static Candidate prefer_common_repair(Request request,
+      List<Candidate> ranked, Candidate literal, Candidate chosen)
+  {
+    if (chosen.exactCorrectionCount > 0 || (chosen.sourceMask
+          & (SOURCE_CORRECTION | SOURCE_WHITELIST | SOURCE_CONTRACTION)) != 0)
+      return chosen;
+    Candidate common = null;
+    for (Candidate candidate : ranked)
+      if (candidate.recognized && candidate.editCount == 1
+          && (candidate.editMask != EDIT_SUBSTITUTION
+            || candidate.spatialQ8 <= NEARBY_SUBSTITUTION_COST_Q8)
+          && candidate.frequency8 - chosen.frequency8 >= COMMON_REPAIR_GAP
+          && (common == null || candidate.frequency8 > common.frequency8)
+          && is_autocorrection_candidate_text(candidate, literal)
+          && is_case_compatible_autocorrection(request, candidate))
+        common = candidate;
+    return common == null ? chosen : present_candidate(common, request, true);
+  }
+
   private static boolean has_decisive_context_prior(Candidate literal,
       Candidate candidate)
   {
@@ -1689,6 +1953,7 @@ public final class Decoder
       && candidate.completeEvidence && candidate.editCount == 1
       && (candidate.sourceMask & SOURCE_CONTEXT) != 0
       && candidate.bigramCount >= 8
+      && candidate.frequency8 >= literal.frequency8
       && count_level(candidate.bigramCount)
         >= count_level(literal.bigramCount) + 3;
   }
@@ -2630,6 +2895,8 @@ public final class Decoder
     public final TouchTrace.Snapshot touches;
     public final Geometry geometry;
     public final DecoderConfig config;
+    /** Editor text around the word, or null when not captured. */
+    final EditorContext editorContext;
 
     private final int[] _typedCodePoints;
     private final int[] _touchIndexes;
@@ -2637,12 +2904,28 @@ public final class Decoder
     public Request(RequestKey key_, CurrentlyTypedWord.Snapshot word,
         Geometry geometry_, DecoderConfig config_)
     {
-      this(key_, require_word(word).word, word.touches, geometry_, config_);
+      this(key_, word, geometry_, config_, null);
+    }
+
+    Request(RequestKey key_, CurrentlyTypedWord.Snapshot word,
+        Geometry geometry_, DecoderConfig config_,
+        EditorContext editorContext_)
+    {
+      this(key_, require_word(word).word, word.touches, geometry_, config_,
+          editorContext_);
     }
 
     public Request(RequestKey key_, String typed_, TouchTrace.Snapshot touches_,
         Geometry geometry_, DecoderConfig config_)
     {
+      this(key_, typed_, touches_, geometry_, config_, null);
+    }
+
+    Request(RequestKey key_, String typed_, TouchTrace.Snapshot touches_,
+        Geometry geometry_, DecoderConfig config_,
+        EditorContext editorContext_)
+    {
+      editorContext = editorContext_;
       if (key_ == null || typed_ == null || config_ == null)
         throw new IllegalArgumentException("request fields must not be null");
       key = key_;

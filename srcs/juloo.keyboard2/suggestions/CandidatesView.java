@@ -411,6 +411,10 @@ public class CandidatesView extends LinearLayout
     TextView v = (TextView)findViewById(item_id);
     v.setSingleLine(true);
     v.setMaxLines(1);
+    // A single line scrolls sideways by default, which gives auto-sizing
+    // unlimited width, so long words would be cut instead of shrunk.
+    v.setHorizontallyScrolling(false);
+    v.setEllipsize(android.text.TextUtils.TruncateAt.END);
     v.setOnClickListener(new View.OnClickListener()
         {
           @Override

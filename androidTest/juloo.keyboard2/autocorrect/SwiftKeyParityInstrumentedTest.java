@@ -18,6 +18,7 @@ import juloo.keyboard2.TouchTrace;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.lang.LanguagePack;
 import juloo.keyboard2.lang.LanguagePackManager;
+import juloo.keyboard2.suggestions.ContextWords;
 import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.LanguageModel;
 import juloo.keyboard2.suggestions.PersonalizationStore;
@@ -72,7 +73,8 @@ public final class SwiftKeyParityInstrumentedTest
       .with_unigrams(WordFrequencies.load(
             _languagePack.word_frequencies, _dictionary))
       .with_word_bigrams(WordBigrams.load(
-            _languagePack.word_bigrams, _dictionary));
+            _languagePack.word_bigrams, _dictionary))
+      .with_context_words(ContextWords.load(_languagePack.context_words));
   }
 
   @After
@@ -80,6 +82,53 @@ public final class SwiftKeyParityInstrumentedTest
   {
     if (_hunspell != null)
       _hunspell.close();
+  }
+
+  @Test
+  public void unfinishedWordsOfferWhatIsLikelyBeingTyped()
+  {
+    assertEquals("the", decode(1, "th").words()[0].surface);
+    assertOffers("t", "the");
+    assertOffers("wo", "would");
+    assertOffers("goo", "good");
+    assertOffers("lo", "long");
+    assertOffers("keyb", "keyboard");
+    assertOffers("sug", "suggest");
+
+    Decoder.Result finished = decode(1, "the");
+    assertEquals("A finished word keeps the first place.", "the",
+        finished.words()[0].surface);
+    Decoder.Result typo = decode(1, "teh");
+    assertNotNull(typo.autocorrection);
+    assertEquals("What a space would commit is always shown first.",
+        typo.autocorrection.surface, typo.words()[0].surface);
+  }
+
+  @Test
+  public void commonWordsBeatRareRepairs() throws Exception
+  {
+    String[][] repairs = { { "lke", "like" }, { "lik", "like" },
+      { "teh", "the" } };
+    for (String[] repair : repairs)
+    {
+      Decoder.Result result = decode(1, repair[0]);
+      assertNotNull(repair[0], result.autocorrection);
+      assertEquals(repair[1], result.autocorrection.surface);
+      assertEquals("The strip must preview the same repair.", repair[1],
+          decodeFast(1, repair[0]).words()[0].surface);
+    }
+  }
+
+  private void assertOffers(String typed, String expected)
+  {
+    StringBuilder shown = new StringBuilder();
+    for (Decoder.Candidate word : decode(1, typed).words())
+    {
+      if (word.surface.equals(expected))
+        return;
+      shown.append(word.surface).append(' ');
+    }
+    fail(typed + " must offer " + expected + ", got " + shown);
   }
 
   @Test

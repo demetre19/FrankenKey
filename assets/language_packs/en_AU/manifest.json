@@ -3,5 +3,6 @@
   "hunspell_dic": "en_AU.dic",
   "next_words": "next_words.tsv",
   "word_frequencies": "word_frequencies.bin",
-  "word_bigrams": "word_bigrams.bin"
+  "word_bigrams": "word_bigrams.bin",
+  "context_words": "context_words.bin"
 }
