@@ -233,7 +233,8 @@ On 2,676 generated one-slip typos, right corrections went from 2,247 to
 
 Still open for a full language model: real n-gram probabilities from a
 licence-clean corpus, and context-driven real-word correction
-(`fro` → `for`, "I'm form" → "from").
+(`fro` → `for`, "I'm form" → "from"). `PLAN-real-word-typos.md` plans the
+latter.
 - Ship a pruned word-pair/word-triple model (licence-clean corpus) and
   8-bit log-probability unigrams. Weight language roughly equally with key
   distance (LatinIME `DISTANCE_WEIGHT_LANGUAGE` ≈ 1.12). Use context to fix
