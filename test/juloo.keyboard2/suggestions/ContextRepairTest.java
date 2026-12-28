@@ -37,8 +37,71 @@ public class ContextRepairTest
       assertTrue(word, word.matches("[a-z]{2,}"));
     assertTrue("A contraction without its apostrophe is not judged.",
         words.slip_sources("dont", KEYS).isEmpty());
-    assertTrue("Neither is a name.",
-        words.slip_sources("tom", KEYS).isEmpty());
+    assertTrue("A name in lowercase may be a slip.",
+        words.slip_sources("js", KEYS).contains("is"));
+    assertTrue(words.is_name("Tom"));
+    assertFalse(words.is_name("tom"));
+    assertFalse(words.is_name("Is"));
+  }
+
+  @Test
+  public void stray_spaces_are_joined_only_when_a_part_is_no_word()
+      throws Exception
+  {
+    assertJoined("everything", "everyrhj g");
+    assertJoined("everything", "everythi g");
+    assertJoined("everything", "everythi ng");
+    assertJoined("Everything", "Everythi g");
+    assertJoined("time", "ti e");
+    assertJoined("and", "a d");
+    for (String kept : new String[] { "in to", "every thing", "e mail",
+        "t shirt", "you d", "it s", "i m", "u to", "plan b", "the d",
+        "dont u", "vitamin c", "js is" })
+      assertJoined(null, kept);
+  }
+
+  @Test
+  public void splits_are_neighbouring_words_of_a_sentence()
+  {
+    assertSplits("gets everythi g ", "5 everythi g [gets]",
+        "0 gets everythi []");
+    assertSplits("Everythi g.", "0 Everythi g []");
+    assertSplits("everythi g", new String[0]);
+    assertSplits("everythi. g ");
+    assertSplits("everythi, g ");
+    assertSplits("everythi  g ");
+    assertSplits("the Everythi g ");
+    assertSplits("everythi 8 ");
+  }
+
+  private static void assertSplits(String text, String... expected)
+  {
+    List<String> found = new java.util.ArrayList<String>();
+    for (ContextRepair.Target split : ContextRepair.splits(context(text),
+          text.length()))
+      found.add(split.start + " " + split.word + " " + split.before);
+    assertEquals(text, java.util.Arrays.asList(expected), found);
+  }
+
+  private static void assertJoined(String expected, String typed)
+      throws Exception
+  {
+    ContextWords words = ContextWords.load(new File(
+          "assets/language_packs/shared/context_words.bin"));
+    ContextRepair.Model model = new ContextRepair.Model()
+      {
+        @Override public boolean knows(String word) { return true; }
+
+        @Override public int better_option(List<String> before, String word,
+            List<String> options, List<String> after, float margin)
+        {
+          return options.indexOf("time");
+        }
+      };
+    ContextRepair.Target split =
+      ContextRepair.splits(context(typed + " "), typed.length() + 1).get(0);
+    assertEquals(typed, expected, ContextRepair.repair(split, model, words,
+          KEYS, PersonalizationStore.empty()));
   }
 
   @Test
@@ -78,9 +141,13 @@ public class ContextRepairTest
 
   private static List<ContextRepair.Target> targets(String text)
   {
-    return ContextRepair.targets(new EditorContext(
-          EditorContext.EditorClass.PROSE, false, text, "", null),
-        text.length());
+    return ContextRepair.targets(context(text), text.length());
+  }
+
+  private static EditorContext context(String text)
+  {
+    return new EditorContext(EditorContext.EditorClass.PROSE, false, text, "",
+        null);
   }
 
   private static void assertTargets(String text, String... expected)

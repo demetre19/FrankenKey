@@ -113,3 +113,20 @@ Nothing typed is stored, and nothing is learned automatically.
 
 A confident match is changed automatically, with the same undo as normal
 autocorrect (chosen 2026-12-28).
+
+## Split words (2.0.224)
+
+Space hit instead of a letter on the row above it (`everyrhj g`), or added
+inside a word. Joined when at least one part is no word and the letters fit a
+listed word, with up to one nearby slip from 5 letters and two from 8. Measured
+by `scripts/eval_real_word_typos.py`:
+
+| Case | Fixed | Wrong word | Missed |
+|---|---:|---:|---:|
+| Space for a letter | 82.7 % | 0.7 % | 16.6 % |
+| and one more slip | 90.5 % | 2.4 % | 7.1 % |
+| and two more slips | 99.7 % | 0.1 % | 0.2 % |
+
+It joined 3 pairs in 28,291 correct words, and 11 of 15,630 other typos to the
+word after them. The rows cover different word lengths, so they do not compare.
+Judging lowercase names (`js`) left real-word results at 60.5 % / 1.7 % / 0.35.

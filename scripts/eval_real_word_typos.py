@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Measure context correction of typos that are real words (or -> of).
+"""Measure context correction of typos that are real words (or -> of) and of
+words split by a stray space (everythi g -> everything).
 
 Usage:
   eval_real_word_typos.py en.nwp.bin context_words.bin movie_lines.txt
@@ -125,16 +126,93 @@ def table_words(path):
   return out
 
 
+def split_sources(first, second, table, by_length):
+  """ContextRepair.join without the model's choice between several words."""
+  known = {"a", "i", "u", "r"}
+  is_word = lambda w: w in known if len(w) == 1 else w in table
+  one, two = is_word(first), is_word(second)
+  if (one and two or len(first) == 1 and two or len(first + second) < 3
+      or one and second in ("s", "t", "d", "m", "ll", "re", "ve")):
+    return []
+  size = len(first) + len(second) + 1
+  limit = 0 if size < 5 or one and len(second) == 1 else 1 if size < 8 else 2
+  found = {first + second: 0} if first + second in by_length[size - 1] else {}
+  for word in by_length[size]:
+    if word[len(first)] in "zxcvbnm":
+      rest = word[:len(first)] + word[len(first) + 1:]
+      pairs = [(a, b) for a, b in zip(rest, first + second) if a != b]
+      if len(pairs) <= limit and all(a in NEAR[b] for a, b in pairs):
+        found[word] = len(pairs)
+  return [w for w in found if found[w] == min(found.values())]
+
+
+def evaluate_splits(model, table, lines):
+  known = {w.lower() for w in table} | {
+      w.lower().replace("'", "") for w in table}
+  by_length = collections.defaultdict(set)
+  for word in table:
+    if re.fullmatch("[a-z]{2,}", word) and model.id(word):
+      by_length[len(word)].add(word)
+  plain = set().union(*by_length.values())
+
+  def join(before, first, second):
+    if "'" in first + second:
+      return None
+    options = split_sources(first, second, known, by_length)
+    if len(options) < 2:
+      return options[0] if options else None
+    tokens = [model.id(w) for w in before[-15:]]
+    total = model.scores([tokens + [model.id(o)] for o in options])[:, -1]
+    return options[int(np.argmax(total))]
+
+  def slip(word):
+    i = random.randrange(len(word))
+    return word[:i] + random.choice(NEAR[word[i]]) + word[i + 1:]
+
+  print("Words split by a stray space")
+  joined = [(a, b, join(line[:i], a, b)) for line in lines
+      for i, (a, b) in enumerate(zip(line, line[1:]))]
+  joined = [j for j in joined if j[2]]
+  print(f"  {len(joined)} joins in {sum(map(len, lines))} correct words:",
+      ", ".join(f"{a} {b} > {w}" for a, b, w in joined))
+  typos = [(line[:i], slip(a), b) for line in lines
+      for i, (a, b) in enumerate(zip(line, line[1:]))
+      if a in plain and len(a) > 2]
+  wrong = [(a, b, join(before, a, b)) for before, a, b in typos]
+  wrong = [j for j in wrong if j[2]]
+  print(f"  {len(wrong)} joins of {len(typos)} other typos to the next word:",
+      ", ".join(f"{a} {b} > {w}" for a, b, w in wrong[:30]))
+  for slips_ in (0, 1, 2):
+    counts = collections.Counter()
+    for line in lines:
+      for i, word in enumerate(line):
+        spots = [j for j in range(1, len(word) - 1) if word[j] in "cvbnm"]
+        if word not in plain or len(word) < (4, 5, 8)[slips_] or not spots:
+          continue
+        j = random.choice(spots)
+        typed = list(word)
+        for k in random.sample([k for k in range(len(word)) if k != j],
+            slips_):
+          typed[k] = random.choice(NEAR[typed[k]])
+        typed = "".join(typed)
+        found = join(line[:i], typed[:j], typed[j + 1:])
+        counts["fixed" if found == word else "wrong" if found
+            else "missed"] += 1
+    total = sum(counts.values())
+    print(f"  space for a letter and {slips_} more slips:", ", ".join(
+        f"{k} {100 * counts[k] / total:.1f}%"
+        for k in ("fixed", "wrong", "missed")), f"of {total}")
+
+
 def main(model_path, table_path, corpus_path):
   random.seed(7)
   model = Model(model_path)
   table = table_words(table_path)
   contractions = {w.lower().replace("'", "") for w in table if "'" in w} - {
       w for w in table if "'" not in w}
-  names = {w.lower() for w in table if w[0].isupper()}
   vocabulary = {w for w in model.words if re.fullmatch("[a-z]{2,}", w)
-      and w not in contractions and w not in names}
-  # Only words the app may suggest are offered as corrections.
+      and w not in contractions}
+  # Only words the app may suggest are offered as corrections; no names.
   sources = {w: slips(w, vocabulary) for w in vocabulary & table}
   targets = collections.defaultdict(list)
   for word, typed in sources.items():
@@ -148,6 +226,7 @@ def main(model_path, table_path, corpus_path):
         lines.append(words)
   random.shuffle(lines)
   lines = lines[:LINES]
+  evaluate_splits(model, table, lines)
   items = []
   for k, line in enumerate(lines):
     for i, word in enumerate(line):

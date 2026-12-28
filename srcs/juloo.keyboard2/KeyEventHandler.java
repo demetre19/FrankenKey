@@ -1354,14 +1354,37 @@ public final class KeyEventHandler
     }
   }
 
-  private boolean is_typed_word(ContextRepair.Target target,
-      InputConnection conn)
+  private boolean is_typed_word(String word, InputConnection conn, int start)
   {
     for (TypedWord typed : _typed_words)
-      if (typed.connection == conn && typed.start == target.start
-          && typed.word.equals(target.word))
+      if (typed.connection == conn && typed.start == start
+          && typed.word.equals(word))
         return true;
     return false;
+  }
+
+  /** What the user typed for [word] at [start], which autocorrect may have
+      changed. Null when the word was picked or edited. */
+  private String typed_literal(String word, InputConnection conn, int start)
+  {
+    if (is_typed_word(word, conn, start))
+      return word;
+    for (AppliedCorrection applied : _applied_corrections)
+      if (applied.connection == conn && applied.boundaryStart == start
+          && applied.surface.equals(word))
+        return applied.literal;
+    return null;
+  }
+
+  /** [split] with its parts as typed, or null when they were not typed. */
+  private ContextRepair.Target typed_split(ContextRepair.Target split,
+      InputConnection conn)
+  {
+    String first = typed_literal(split.first_part(), conn, split.start);
+    String second = typed_literal(split.second_part(), conn,
+        split.second_start());
+    return first == null || second == null ? null
+      : split.typed_as(first, second);
   }
 
   /** Ask whether the word just finished shows that an earlier one, typed as a
@@ -1370,16 +1393,23 @@ public final class KeyEventHandler
   {
     InputConnection conn = _recv.getCurrentInputConnection();
     // An unsettled word may still change; its result checks again.
-    if (conn == null || _typed_words.isEmpty() || _decoder_session == 0
+    if (conn == null || _decoder_session == 0
+        || (_typed_words.isEmpty() && _applied_corrections.isEmpty())
         || _pending_autocorrect_boundary != null || !should_try_autocorrect())
       return;
     int cursor = correction_offset(conn, 0);
     if (cursor < 0)
       return;
     List<ContextRepair.Target> targets = new ArrayList<ContextRepair.Target>();
-    for (ContextRepair.Target target
-        : ContextRepair.targets(capture_editor_context(), cursor))
-      if (is_typed_word(target, conn))
+    EditorContext context = capture_editor_context();
+    for (ContextRepair.Target split : ContextRepair.splits(context, cursor))
+    {
+      ContextRepair.Target typed = typed_split(split, conn);
+      if (typed != null)
+        targets.add(typed);
+    }
+    for (ContextRepair.Target target : ContextRepair.targets(context, cursor))
+      if (is_typed_word(target.word, conn, target.start))
         targets.add(target);
     if (!targets.isEmpty())
       _decoder.check_context(_decoder_session, targets);
@@ -1391,12 +1421,19 @@ public final class KeyEventHandler
     InputConnection conn = _recv.getCurrentInputConnection();
     if (session != _decoder_session || conn == null
         || _manual_correction != null || !should_try_autocorrect()
-        || !is_typed_word(target, conn))
+        || (target.is_split() ? typed_split(target, conn) == null
+          : !is_typed_word(target.word, conn, target.start)))
       return;
     commit_pending_replacement();
     if (!replace_earlier_word(conn, target.start, target.word, replacement))
       return;
-    note_applied_correction(target.word, replacement, conn, target.start);
+    if (target.is_split())
+    {
+      forget_typed_word(conn, target.second_start());
+      forget_applied_correction(conn, target.second_start());
+    }
+    note_applied_correction(target.literal(), replacement, conn,
+        target.start);
     check_context();
   }
 
@@ -1495,17 +1532,22 @@ public final class KeyEventHandler
     if (boundaryStart < 0 || conn == null)
       return;
     forget_typed_word(conn, boundaryStart);
-    for (Iterator<AppliedCorrection> it = _applied_corrections.iterator();
-        it.hasNext(); )
-    {
-      AppliedCorrection applied = it.next();
-      if (applied.connection == conn && applied.boundaryStart == boundaryStart)
-        it.remove();
-    }
+    forget_applied_correction(conn, boundaryStart);
     if (_applied_corrections.size() >= MAX_TRACKED_APPLIED_CORRECTIONS)
       _applied_corrections.pollFirst();
     _applied_corrections.addLast(
         new AppliedCorrection(literal, surface, conn, boundaryStart));
+  }
+
+  private void forget_applied_correction(InputConnection conn, int start)
+  {
+    for (Iterator<AppliedCorrection> it = _applied_corrections.iterator();
+        it.hasNext(); )
+    {
+      AppliedCorrection applied = it.next();
+      if (applied.connection == conn && applied.boundaryStart == start)
+        it.remove();
+    }
   }
 
   private void commit_prepared(SharedDecoder.CommitToken token)

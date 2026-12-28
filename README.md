@@ -89,6 +89,7 @@ Suggestions and autocorrect are separate controls, and both are enabled by defau
 - Swipe left across the suggestion row to bring the next three ranked words in from the right; swipe right to return to the first three.
 - **Autocorrect** fixes high-confidence mistakes when you finish a word with Space, Shift+Enter, or supported punctuation.
 - **Real-word typos:** when the words around it make a slip clear, autocorrect also fixes a correctly spelled wrong word: `one or the best` becomes `one of the best`, while `one or the other` stays. It waits for the next word or two before deciding. To undo it, delete back into the word and retype yours; that change is not made again. It runs on the phone and saves nothing you type.
+- **Split words:** hitting Space instead of a letter no longer breaks the word: `everythi g` becomes `everything`. Two real words, such as `in to`, are left apart.
 - Only words and corrections you confirm in a dialog are saved; ordinary typing and suggestion taps teach nothing.
 - Immediate Backspace safely undoes a new autocorrection.
 - Automatic capitalisation handles sentence starts and standalone lowercase `i` where the text field allows it.

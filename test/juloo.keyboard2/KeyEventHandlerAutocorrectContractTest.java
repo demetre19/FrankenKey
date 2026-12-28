@@ -1002,6 +1002,32 @@ public class KeyEventHandlerAutocorrectContractTest
   }
 
   @Test
+  public void words_split_by_a_stray_space_are_joined() throws Exception
+  {
+    assertTyped("gets everything ", "", "gets everyrhj g ");
+    assertTyped("Everything.", "", "Everyrhj g.");
+    assertTyped("gets everything this one ", "", "gets everythi g this one ");
+    // Text from before this session is left alone.
+    assertTyped("everyrhj g ", "everyrhj ", "g ");
+
+    Harness later = repairHarness("");
+    type_words(later, "everyrhj g or the best ");
+    assertEquals("Offsets of later words follow the join.",
+        "everything of the best ", later.receiver.input.text.toString());
+
+    Harness undone = repairHarness("");
+    type_words(undone, "everythi g ");
+    for (int i = 0; i < 3; i++)
+    {
+      undone.handler.handle_backspace();
+      settle();
+    }
+    type_words(undone, " g everythi g ");
+    assertEquals("everythi g everythi g ",
+        undone.receiver.input.text.toString());
+  }
+
+  @Test
   public void undone_context_repair_is_not_repeated() throws Exception
   {
     Harness harness = repairHarness("");

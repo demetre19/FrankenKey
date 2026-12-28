@@ -4,6 +4,13 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## 2.0.224 — version code 10224 — 2026-12-29
+
+- **Space hit instead of a letter:** when your thumb catches the space bar in the middle of a word, the pieces are joined and fixed: `everyrhj g` becomes `everything`, and `ti e` becomes `time`. Pieces that are both real words, such as `in to`, stay as typed.
+- **Short slips that look like initials:** `js` typed in lowercase is now checked against the sentence, so `this js not` becomes `this is not`.
+- **You stay in charge:** delete back into a joined word and retype it your way, and it stays. Words you taught are never joined.
+
+
 ## 2.0.223 — version code 10223 — 2026-12-28
 
 - **Autocorrect knows where your keys really are:** the A to L row was measured a quarter of a key too far right. It now matches the keyboard you see, so a slip onto a neighbouring key is judged by the true distance.

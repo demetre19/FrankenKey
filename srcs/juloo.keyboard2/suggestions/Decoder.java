@@ -3068,6 +3068,20 @@ public final class Decoder
       return _symbolCodePoints.clone();
     }
 
+    /** Whether [letter] is on the lowest row of letters, where a tap that
+        lands low hits the space bar. */
+    boolean is_above_space(char letter)
+    {
+      int index = Arrays.binarySearch(_symbolCodePoints, letter);
+      if (index < 0)
+        return false;
+      for (int i = 0; i < _symbolCodePoints.length; i++)
+        if (_symbolCodePoints[i] >= 'a' && _symbolCodePoints[i] <= 'z'
+            && _y[i] > _y[index])
+          return false;
+      return true;
+    }
+
     /** Whether two keys share an edge. */
     boolean are_neighbours(int first, int second)
     {
