@@ -4,6 +4,11 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## 2.0.226 — version code 10226 — 2026-12-29
+
+- **1 2 3 on top:** every number pad now has 1 2 3 on the top row, like a phone. For calculator order, choose High digits first under NumPad layout in Settings; if you had chosen it before, choose it again.
+
+
 ## 2.0.225 — version code 10225 — 2026-12-29
 
 - **Number pad laid out around the digits:** the digits sit in the middle, wider and with larger figures. The other keys are narrower and sit around them, with Backspace at the top right.

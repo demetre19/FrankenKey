@@ -314,6 +314,40 @@ public class CleanModeFleksyLayoutTest
         .rows.get(0).keys.get(1).getKeyValue(0));
   }
 
+  @Test
+  public void number_pads_put_123_on_top_unless_high_first_is_chosen()
+      throws Exception
+  {
+    Context context = RuntimeEnvironment.getApplication();
+    android.content.SharedPreferences prefs =
+      context.getSharedPreferences("numpad_order_test", Context.MODE_PRIVATE);
+    // Stored by the settings page of older versions.
+    prefs.edit().clear().putInt("version", 4)
+      .putString("numpad_layout", "high_first").commit();
+    Config.migrate(prefs);
+    assertEquals("123", topDigits(context, prefs));
+
+    prefs.edit().putString("numpad_layout", "high_first").commit();
+    Config.migrate(prefs);
+    assertEquals("A choice made after the update must stay.",
+        "789", topDigits(context, prefs));
+  }
+
+  private static String topDigits(Context context,
+      android.content.SharedPreferences prefs) throws Exception
+  {
+    Config.initGlobalConfig(prefs, context.getResources(), false, null);
+    LayoutModifier.globalConfig = Config.globalConfig();
+    KeyboardData pad = KeyboardData.load_string_exn(new String(
+          java.nio.file.Files.readAllBytes(new File("res/xml/numeric.xml").toPath()),
+          "UTF-8"));
+    StringBuilder top = new StringBuilder();
+    for (KeyboardData.Key key : LayoutModifier.modify_numpad(pad, pad).rows.get(0).keys)
+      if (key.role == KeyboardData.Key.Role.Digit)
+        top.append(key.getKeyValue(0).getString());
+    return top.toString();
+  }
+
   private static void assertNumberPad(String path, String first, String second,
       String third, String done) throws Exception
   {

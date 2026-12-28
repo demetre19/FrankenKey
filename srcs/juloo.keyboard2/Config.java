@@ -39,7 +39,7 @@ public final class Config
   public List<KeyboardData> layouts;
   public boolean show_numpad = false;
   // From the 'numpad_layout' option, also apply to the numeric pane.
-  public boolean inverse_numpad = false;
+  public boolean inverse_numpad = true;
   public boolean add_number_row;
   public boolean number_row_symbols;
   public boolean clean_mode;
@@ -151,7 +151,7 @@ public final class Config
       keyboardHeightPercent = _prefs.getInt(foldable_unfolded ? "keyboard_height_unfolded" : "keyboard_height", 35);
     }
     layouts = LayoutsPreference.load_from_preferences(res, _prefs);
-    inverse_numpad = _prefs.getString("numpad_layout", "default").equals("low_first");
+    inverse_numpad = !_prefs.getString("numpad_layout", "low_first").equals("high_first");
     String number_row = _prefs.getString("number_row", "no_number_row");
     add_number_row = !number_row.equals("no_number_row");
     number_row_symbols = number_row.equals("symbols");
@@ -412,7 +412,7 @@ public final class Config
 
   /** Config migrations. */
 
-  private static int CONFIG_VERSION = 4;
+  private static int CONFIG_VERSION = 5;
 
   public static void migrate(SharedPreferences prefs)
   {
@@ -453,6 +453,11 @@ public final class Config
             prefs.getBoolean("switch_input_immediate", false) ? "prev" : "picker");
         // Fallthrough
       case 4:
+        // "low_first" is the new default. The settings page stored the old
+        // default without being asked, so a stored value isn't a choice.
+        e.remove("numpad_layout");
+        // Fallthrough
+      case 5:
       default: break;
     }
     e.apply();
