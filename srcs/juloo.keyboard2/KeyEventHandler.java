@@ -730,14 +730,12 @@ public final class KeyEventHandler
     if (!_decoder.is_current(key))
       return;
     CurrentlyTypedWord.Snapshot snapshot = _typedword.snapshot();
-    String corrected_from = manual_selected_correction_source(snapshot, text);
+    /* Picking a suggestion only advances context. Words and corrections are
+       saved exclusively from the review dialog and the settings screen. */
     boolean should_record = should_use_personalization();
     AppliedCorrection reverted = take_reverted_correction(snapshot, text);
     SharedDecoder.CommitToken token = should_record
-      ? corrected_from == null
-        ? _decoder.prepare_commit(_decoder_session, key, text, null)
-        : _decoder.prepare_selected_correction(
-            _decoder_session, key, text, corrected_from)
+      ? _decoder.prepare_commit(_decoder_session, key, text, null)
       : null;
     SharedDecoder.CommitToken undo_token =
       should_record && !text.equals(snapshot.word)
@@ -951,11 +949,10 @@ public final class KeyEventHandler
     if (key == null || !_decoder.is_current(key)
         || !can_explicitly_teach(word))
       return;
-    // The swipe-up gesture is already an explicit learn intent — showing the
-    // review dialog here stole IME focus, hid the keyboard, and its button
-    // presses silently dropped (the request key is stale by click time).
-    // Learn directly; the candidates row shows the learned feedback pill.
-    learn_word_now(_decoder_session, key, word);
+    final long session = _decoder_session;
+    _recv.review_unknown_word(word,
+        () -> learn_word_now(session, key, word),
+        () -> set_replacement_now(session, key, word, ""));
   }
 
   void review_repeated_unknown_word(final long session, final String word)
@@ -987,7 +984,7 @@ public final class KeyEventHandler
       meaningful guard. */
   void learn_word_now(long session, Decoder.RequestKey key, String word)
   {
-    if (!can_explicitly_teach(word))
+    if (_decoder_session != session || !can_explicitly_teach(word))
       return;
     if (should_use_personalization())
       _decoder.learn_word(session, word);
@@ -1000,7 +997,7 @@ public final class KeyEventHandler
   void set_replacement_now(long session, Decoder.RequestKey key,
       String source, String target)
   {
-    if (!can_explicitly_teach(source))
+    if (_decoder_session != session || !can_explicitly_teach(source))
       return;
     if (should_use_personalization())
       _decoder.set_replacement(session, source, target);
@@ -1023,10 +1020,9 @@ public final class KeyEventHandler
   {
     if (key == null || !_decoder.is_current(key) || !can_change_learning(word))
       return;
-    // Same as learn: the confirm dialog kills IME focus and its button
-    // presses no-op because the request key is stale at click time.
-    // The swipe gesture is already explicit intent — apply directly.
-    _decoder.unlearn_word(_decoder_session, key, word, false);
+    final long session = _decoder_session;
+    _recv.confirm_unlearn_word(word,
+        () -> _decoder.unlearn_word(session, key, word));
   }
 
   void toggle_learned_word(Decoder.RequestKey key, String word)
@@ -1198,32 +1194,10 @@ public final class KeyEventHandler
       return;
     }
     update_editor_context();
-    if (snapshot.word.length() == 0 && !snapshot.hasSelection
-        && _config.editor_config.should_use_personalization)
-      learn_email_before_cursor();
     _current_request_key = _decoder.request(_decoder_session, snapshot);
   }
 
 
-  /** When the user finishes an email address (boundary after
-      local@domain), teach it and its domain to the personalization model
-      so both appear as suggestions later. */
-  private void learn_email_before_cursor()
-  {
-    InputConnection conn = _recv.getCurrentInputConnection();
-    if (conn == null)
-      return;
-    CharSequence before = conn.getTextBeforeCursor(80, 0);
-    String email = juloo.keyboard2.suggestions.EmailCompletions
-        .trailing_email(before);
-    if (email == null)
-      return;
-    _decoder.learn_word(_decoder_session, email);
-    String domain = juloo.keyboard2.suggestions.EmailCompletions
-        .domain_of(email);
-    if (domain != null)
-      _decoder.learn_word(_decoder_session, domain);
-  }
   @Override
   public void typing_assistance_data_cleared()
   {
@@ -1367,35 +1341,6 @@ public final class KeyEventHandler
       && current.word.equals(snapshot.word);
   }
 
-  private String manual_correction_source(CurrentlyTypedWord.Snapshot snapshot,
-      String target)
-  {
-    if (!manual_target_matches_snapshot(snapshot)
-        || !target.equals(snapshot.word))
-      return null;
-    return plausible_correction_source(_manual_correction.source, target);
-  }
-
-  private String manual_selected_correction_source(
-      CurrentlyTypedWord.Snapshot snapshot, String target)
-  {
-    String source = null;
-    if (manual_target_matches_snapshot(snapshot) && target.equals(snapshot.word))
-    {
-      // Reverting or re-editing a word autocorrect itself wrote is not a
-      // correction of the user's typing; recording it backwards would teach
-      // the misspelling the user just rejected.
-      if (!is_applied_correction_source(_manual_correction))
-        source = _manual_correction.source;
-    }
-    else if (snapshot != null && !snapshot.hasSelection
-        && snapshot.cursorRelative == 0)
-      source = snapshot.word;
-    return source != null && target != null
-      && PersonalizationStore.is_correction_evidence(source, target)
-      ? source : null;
-  }
-
   private AppliedCorrection find_applied_correction(ManualCorrection manual)
   {
     if (manual == null)
@@ -1406,11 +1351,6 @@ public final class KeyEventHandler
           && manual.source.equals(applied.surface))
         return applied;
     return null;
-  }
-
-  private boolean is_applied_correction_source(ManualCorrection manual)
-  {
-    return find_applied_correction(manual) != null;
   }
 
   private void note_applied_correction(String literal, String surface,

@@ -40,6 +40,21 @@ public final class Utils
     dialog.show();
   }
 
+  /** Show a buttons-only dialog without taking focus. A focusable dialog makes
+      the app's editor lose focus, which hides the keyboard, ends the typing
+      session and drops the user's answer. */
+  public static void show_prompt_on_ime(AlertDialog dialog, IBinder token)
+  {
+    Window win = dialog.getWindow();
+    WindowManager.LayoutParams lp = win.getAttributes();
+    lp.token = token;
+    lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG;
+    win.setAttributes(lp);
+    win.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+    dialog.show();
+  }
+
   public static String read_all_utf8(InputStream inp) throws Exception
   {
     InputStreamReader reader = new InputStreamReader(inp, "UTF-8");

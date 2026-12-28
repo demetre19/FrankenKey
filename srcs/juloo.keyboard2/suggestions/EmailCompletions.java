@@ -60,29 +60,6 @@ public final class EmailCompletions
     return text.subSequence(start, at).toString();
   }
 
-  /** A complete email ending right before [end] of [text], or null. Used to
-      learn addresses once they are committed. */
-  public static String trailing_email(CharSequence text)
-  {
-    if (text == null)
-      return null;
-    int end = text.length();
-    while (end > 0 && Character.isWhitespace(text.charAt(end - 1)))
-      end--;
-    int start = end;
-    while (start > 0)
-    {
-      char c = text.charAt(start - 1);
-      if (!Character.isLetterOrDigit(c) && c != '.' && c != '_' && c != '%'
-          && c != '+' && c != '-' && c != '@')
-        break;
-      start--;
-    }
-    String token = text.subSequence(start, end).toString().toLowerCase();
-    return PersonalizationStore.is_email_token(token)
-        && token.indexOf('@') >= 0 ? token : null;
-  }
-
   public static String domain_of(String email)
   {
     int at = email.indexOf('@');

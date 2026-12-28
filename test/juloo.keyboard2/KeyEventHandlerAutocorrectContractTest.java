@@ -994,9 +994,7 @@ public class KeyEventHandlerAutocorrectContractTest
       assertEquals("Accepting the changed " + origin
           + " must not perform a source-restoration commit.",
           1, harness.receiver.input.commitTextCalls);
-      int learned = candidateClick ? 1 : 0;
-      awaitCounts(harness.prefs, "the", "teh", learned, learned);
-      assertCountsRemain(harness.prefs, "the", "teh", learned, learned);
+      assertCountsRemain(harness.prefs, "the", "teh", 0, 0);
 
       harness.handler.key_up(KeyValue.getKeyByName("x"),
           Pointers.Modifiers.EMPTY, null);
@@ -1109,9 +1107,7 @@ public class KeyEventHandlerAutocorrectContractTest
       assertEquals("Backspace after the secondary " + origin
           + " must accept the new target and delete only its separator.",
           "thit", harness.receiver.input.text.toString());
-      int learned = candidateClick ? 1 : 0;
-      awaitCounts(harness.prefs, "thit", "this", learned, learned);
-      assertCountsRemain(harness.prefs, "thit", "this", learned, learned);
+      assertCountsRemain(harness.prefs, "thit", "this", 0, 0);
     }
   }
 
@@ -1433,16 +1429,13 @@ public class KeyEventHandlerAutocorrectContractTest
         String origin = candidateClick ? "candidate click" : "separator autocorrect";
         String acceptance = finish ? "an accepted editor finish"
           : "the next non-Backspace key-down/key-up pair";
-        // Only the user's own choice is evidence, and only once.
-        int learned = candidateClick ? 1 : 0;
-        awaitCounts(harness.prefs, "the", "teh", learned, learned);
-        assertCountsRemain(harness.prefs, "the", "teh", learned, learned);
+        assertCountsRemain(harness.prefs, "the", "teh", 0, 0);
         assertEquals("A changed " + origin + " followed by " + acceptance
-            + " must record the target only when the user chose it.",
-            learned, wordCount(harness.prefs, "the"));
+            + " must not record the target: nothing is learned automatically.",
+            0, wordCount(harness.prefs, "the"));
         assertEquals("A changed " + origin + " followed by " + acceptance
-            + " must record the typo pair only when the user chose it.",
-            learned, correctionCount(harness.prefs, "teh", "the"));
+            + " must not record the typo pair: nothing is learned automatically.",
+            0, correctionCount(harness.prefs, "teh", "the"));
       }
   }
 
@@ -1474,7 +1467,7 @@ public class KeyEventHandlerAutocorrectContractTest
 
     assertEquals("A same-position suffix mismatch must fail closed and perform only normal Backspace on the unrelated editor text.",
         "xyz", changed.receiver.input.text.toString());
-    awaitCounts(changed.prefs, "the", "teh", 1, 1);
+    assertCountsRemain(changed.prefs, "the", "teh", 0, 0);
   }
 
   private static void commitChangedReplacement(Harness harness,

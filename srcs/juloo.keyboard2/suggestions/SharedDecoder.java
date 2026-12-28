@@ -1728,9 +1728,7 @@ public final class SharedDecoder implements AutoCloseable
               ? control.recognized.booleanValue()
               : is_recognized_worker(control.source, control.word);
             if (recognized)
-              _workerPersonalization.record_commit(control.word, null,
-                  control.source.request.typed,
-                  control.source.request.touches);
+              _workerPersonalization.record_commit(control.word);
             else
               _workerPersonalization.reset_context();
           }

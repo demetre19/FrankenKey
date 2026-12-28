@@ -85,13 +85,13 @@ public class FleksyLearningGestureTest
     pointers.set_key_unit_width(20f);
     KeyboardData.Key key = horizontalSideLabelKey();
 
-    swipe(pointers, key, 1, 30f, 0f);
-    assertEquals("A swipe shorter than three key widths stays a side-label swipe.",
+    swipe(pointers, key, 1, 20f, 0f);
+    assertEquals("A swipe shorter than 1.5 key widths stays a side-label swipe.",
         0, pointerHandler.keyboardSwipeRightCount);
     assertTrue(pointerHandler.releasedValues.contains("e"));
 
     swipe(pointers, key, 2, 60f, 10f);
-    assertEquals("Three key widths to the right from any key must accept.",
+    assertEquals("One and a half key widths to the right from any key must accept.",
         1, pointerHandler.keyboardSwipeRightCount);
     assertEquals("The accept gesture must not also release the side label.",
         1, java.util.Collections.frequency(pointerHandler.releasedValues, "e"));

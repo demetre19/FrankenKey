@@ -33,7 +33,7 @@ Private, capable, compact. The voice is direct and approachable rather than tech
 - Prefer human language: friendly names and clear outcomes over internal identifiers.
 - Design small-screen first: respect system and IME insets and keep content scrollable above overlays.
 - Keep privacy visible through behavior, not extra chrome.
-- Treat vocabulary as intentional personal data: learn words only through explicit teaching or a deliberate correction choice after editing that word, never from ordinary typing or automatic autocorrection.
+- Treat vocabulary as intentional personal data: learn words only when you confirm them in a dialog, never from ordinary typing, suggestion taps, or automatic autocorrection.
 
 ## Accessibility & Inclusion
 

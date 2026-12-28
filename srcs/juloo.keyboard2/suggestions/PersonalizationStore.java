@@ -1,7 +1,6 @@
 package juloo.keyboard2.suggestions;
 
 import android.content.SharedPreferences;
-import juloo.keyboard2.TouchTrace;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -404,26 +403,26 @@ public final class PersonalizationStore
   }
 
   /**
-   * Remove passive accepted-word history once, retaining only explicit
-   * teaching and targets backed by deliberate correction evidence.
+   * Remove everything earlier builds learned on their own, once. Only words
+   * the user taught and replacement rules the user wrote survive.
    */
   private void migrate_vocabulary_policy()
   {
     if (_prefs == null || _prefs.getInt(PREF_VOCABULARY_POLICY_VERSION, 0)
         >= VOCABULARY_POLICY_VERSION)
       return;
-    Set<String> approved = new HashSet<String>(_taught_words);
-    for (CorrectionPair correction : _correction_counts.keySet())
-      approved.add(correction.target);
-    for (ContextualCorrection correction
-        : _contextual_correction_counts.keySet())
-      approved.add(correction.target);
-    _word_counts.keySet().retainAll(approved);
-    for (String word : approved)
+    _word_counts.keySet().retainAll(_taught_words);
+    for (String word : _taught_words)
       if (!_word_counts.containsKey(word))
         _word_counts.put(word, Integer.valueOf(1));
     _word_surfaces.keySet().retainAll(_taught_words);
     _bigram_counts.clear();
+    _correction_counts.clear();
+    _contextual_correction_counts.clear();
+    _correction_rejection_counts.clear();
+    _touch_samples = 0;
+    _touch_offset_x = 0f;
+    _touch_offset_y = 0f;
     save();
   }
 
@@ -434,7 +433,7 @@ public final class PersonalizationStore
 
   public void record_word(String word)
   {
-    record_commit(word, null);
+    record_commit(word);
   }
   /**
    * Add a word without creating typed-context or correction evidence.
@@ -637,32 +636,15 @@ public final class PersonalizationStore
   }
 
 
-  /**
-   * Record transient context and eligible touch calibration for an ordinary
-   * accepted word. Ordinary commits never create vocabulary or correction
-   * evidence.
-   */
-  public void record_commit(String word, String correctedFrom)
-  {
-    record_commit(word, correctedFrom, null, null);
-  }
-
-  void record_commit(String word, String correctedFrom, String typedWord,
-      TouchTrace.Snapshot touches)
+  /** Advance the in-memory context after an accepted word. Saves nothing. */
+  public void record_commit(String word)
   {
     String normalizedWord = normalize(word);
     if (!is_learnable(normalizedWord))
       return;
-    String previousWord = _last_word;
-    _prior_word = previousWord;
+    _prior_word = _last_word;
     _last_word = normalizedWord;
-    // Ordinary commits only advance context and touch calibration; vocabulary
-    // grows solely through explicit teaching or verified corrections.
-    boolean changed = record_touch_calibration(typedWord, normalizedWord,
-        normalize(correctedFrom), touches);
     _generation++;
-    if (changed)
-      save();
   }
 
   /**
@@ -1074,37 +1056,6 @@ public final class PersonalizationStore
   }
 
 
-  private boolean record_touch_calibration(String typedWord,
-      String normalizedWord, String normalizedCorrection,
-      TouchTrace.Snapshot touches)
-  {
-    if (typedWord == null
-        || normalizedCorrection.length() != 0
-        || !normalize(typedWord).equals(normalizedWord))
-      return false;
-    if (touches != null)
-    {
-      for (int i = 0; i < touches.size(); ++i)
-      {
-        TouchTrace.Entry touch = touches.get(i);
-        if (touch == null || touch.keyWidth <= 0f || touch.keyHeight <= 0f)
-          continue;
-        float x = (touch.touchX - touch.keyCenterX) / touch.keyWidth;
-        float y = (touch.touchY - touch.keyCenterY) / touch.keyHeight;
-        if (!finite(x) || !finite(y) || Math.abs(x) > 0.6f
-            || Math.abs(y) > 0.6f)
-          continue;
-        int denominator = Math.min(_touch_samples + 1, 256);
-        _touch_offset_x += (clamp_touch_offset(x) - _touch_offset_x)
-          / denominator;
-        _touch_offset_y += (clamp_touch_offset(y) - _touch_offset_y)
-          / denominator;
-        if (_touch_samples < MAX_TOUCH_SAMPLES)
-          ++_touch_samples;
-      }
-    }
-    return true;
-  }
   private static float clamp_touch_offset(float value)
   {
     if (!finite(value))
@@ -2030,7 +1981,7 @@ public final class PersonalizationStore
   private static final int MIN_TOUCH_SAMPLES = 20;
   private static final int MAX_TOUCH_SAMPLES = 4096;
   private static final float MAX_TOUCH_OFFSET = 0.2f;
-  private static final int VOCABULARY_POLICY_VERSION = 2;
+  private static final int VOCABULARY_POLICY_VERSION = 3;
   public static final String PREF_WORDS = "typing_model_words";
   public static final String PREF_WORD_SURFACES =
     "typing_model_word_surfaces_v1";

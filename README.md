@@ -47,12 +47,12 @@ FrankenKey serves a dual purpose:
 The development of FrankenKey is governed by a strict set of product principles:
 
 - **Content-Primary:** UI chrome is secondary to user content.
-- **Privacy by Design:** typing history, adaptive vocabulary, and touch calibration are stored locally; cloud features are strictly opt-in.
-- **Deliberate Learning:** the system only learns new vocabulary through explicit "Teach" gestures or corrected edits, never from passive typing.
+- **Privacy by Design:** typing history and adaptive vocabulary are stored locally; cloud features are strictly opt-in.
+- **Deliberate Learning:** the system only learns vocabulary, corrections, or replacements you confirm in a dialog — never from ordinary typing, suggestion taps, or automatic autocorrection.
 
 ## Private by design
 
-FrankenKey keeps its adaptive typing data on your device. Explicitly taught words, deliberate correction choices, typo-correction patterns, touch calibration, snippets, settings, and clipboard history are stored locally by FrankenKey. There are no ads and FrankenKey does not include tracking or analytics.
+FrankenKey keeps its adaptive typing data on your device. Words and replacement rules you confirm, snippets, settings, and clipboard history are stored locally by FrankenKey. There are no ads and FrankenKey does not include tracking or analytics.
 
 Optional online GIF search and opt-in Reader AI are the only network-backed features. If you add your own GIPHY API key, GIF searches and the key are sent to GIPHY's API. Reader AI sends only a safe public article, text you explicitly loaded with **Read Clipboard**, or selected excerpts from a safely parsed EPUB, and only after you request an AI action, to the provider you choose: **Cloudflare Workers AI** (free tier — see below) or **OpenRouter**. PDF content and passively observed clipboard or editor text are never eligible.
 
@@ -62,20 +62,20 @@ FrankenKey learns how you type without uploading your typing history or silently
 
 Vocabulary enters FrankenKey only when:
 
-- You swipe **up** from a letter key on an unknown suggestion — learned instantly, no dialog.
-- You go back into a word, edit/delete part of it, then choose the intended variation from Suggestions.
+- You swipe **up** from a letter key on an unknown suggestion and confirm **Keep word** in the dialog (or **Use best** / **Replace** to save a correction instead).
+- You write a correction rule yourself in **Learned words > Corrections**, or import contacts you chose to import.
 
 Ordinary typing, automatic autocorrection, and consecutive words never teach vocabulary. Repeating the same exact unknown literal several times in one safe editor session asks once through the Keep word / Use best / Replace review — it never learns silently. Undoing an autocorrect never teaches the spelling you rejected.
 
 You stay in control:
 
 - Press Backspace immediately after a fresh autocorrection to restore the exact original text.
-- Swipe **up** on an unknown suggestion to learn it instantly; swipe **down** on a learned word to unlearn it — no dialog, no keyboard flicker.
+- Swipe **up** on an unknown suggestion to ask whether to keep it, use the best suggestion, or replace it; swipe **down** on a learned word to ask before forgetting it.
 - Use **Learned words > Corrections** to see, search, edit, or delete exact `source → replacement` rules and `source → Best suggestion` decisions.
 - Convert an accidentally taught word into a correction directly from its Taught words row.
 - Use **Export** on the Learned words screen to write your taught words, adaptive words, and correction rules to a text file, and **Delete list** to bulk-forget every word listed in a text file (one per line) after a confirmation — useful for one-time cleanup of long-accumulated vocabulary.
-- Exact user-authored replacements take precedence even when the source and intended word are unrelated. Adaptive correction evidence still helps immediately; correcting the same typo to the same intended suggestion four times makes that learned pair the strongest recall, including supported corrections up to two textual edits.
-- Use **Clear adaptive accuracy** in Settings to remove taught words, correction patterns and rules, and touch calibration.
+- Exact user-authored replacements take precedence even when the source and intended word are unrelated. Undoing an autocorrect — delete the changed word and retype what you meant — keeps your word, and that pair is then only offered as a suggestion, never applied automatically again.
+- Use **Clear adaptive accuracy** in Settings to remove taught words and correction patterns and rules.
 
 Passwords, structured fields, terminals, and other unsafe editors are excluded from adaptive learning and replacement review.
 
@@ -87,13 +87,13 @@ Suggestions and autocorrect are separate controls, and both are enabled by defau
 - **Swipe right about one key-width from any letter key** to accept the highlighted suggestion; it replaces the whole word you typed. The spacebar and the G trackpad are excluded so cursor drags keep working.
 - Swipe left across the suggestion row to bring the next three ranked words in from the right; swipe right to return to the first three.
 - **Autocorrect** fixes high-confidence mistakes when you finish a word with Space, Shift+Enter, or supported punctuation.
-- Explicit teaching and deliberate correction choices improve local ranking without turning ordinary typing into vocabulary.
+- Only words and corrections you confirm in a dialog are saved; ordinary typing and suggestion taps teach nothing.
 - Immediate Backspace safely undoes a new autocorrection.
 - Automatic capitalisation handles sentence starts and standalone lowercase `i` where the text field allows it.
-- Short two- and three-letter corrections combine touch-aware evidence with compact conversational context.
+- Short two- and three-letter corrections are ranked with keyboard geometry and compact conversational context.
 - Explicitly taught short commands keep their casing, and manually turning Shift off preserves lowercase at sentence starts.
 - Default-on Typing assistance turns two consecutive spaces in prose into a full stop and one space; structured fields and terminals keep literal spaces.
-- **Email completion:** while typing an email address, once you type `@` the suggestion row shows matching domain pills (gmail.com, outlook.com, yahoo.com, icloud.com, hotmail.com, proton.me, aol.com, live.com, plus domains you have taught). Tapping a pill replaces the partial domain. Full addresses you have typed before are learned on-device and suggested in any field, not just email inputs.
+- **Email completion:** while typing an email address, once you type `@` the suggestion row shows matching domain pills (gmail.com, outlook.com, yahoo.com, icloud.com, hotmail.com, proton.me, aol.com, live.com, plus domains you have taught). Tapping a pill replaces the partial domain. Full addresses and domains come from contacts you import; typing an address does not teach it.
 - **Contact email suggestions (opt-in):** the **Suggest email addresses** switch in Settings can import email addresses from your contacts — with an explicit disclosure and Android's contacts permission — so friends' addresses appear as suggestions too. Contacts are read once and never uploaded.
 
 You can turn Suggestions or Autocorrect off independently in Settings.
@@ -166,9 +166,9 @@ The same compact map is available from **Keyboard shortcut map** below the Space
 | Delete the previous word | **Backspace ←** |
 | Preview and delete more words or sentences | Hold **Backspace**, drag left, reverse to shrink, then release |
 | Accept the highlighted suggestion | Swipe **→** about one key-width from any letter key |
-| Learn / unlearn the current word | With Suggestions on, swipe **↑ / ↓** from an ordinary letter |
+| Learn / unlearn the current word | With Suggestions on, swipe **↑ / ↓** from an ordinary letter (you confirm in the dialog) |
 | Review one recurring unknown pattern | Type the same exact unknown literal three times in one editor session |
-| Make one exact adaptive typo correction the strongest recall | Correct the same typo to the same intended word and choose it **four times** |
+| Stop a correction being applied again | Delete the unwanted correction and retype your word; it stays, and the pair is only suggested afterwards |
 
 In terminal-style fields that do not advertise an editor action, bare Enter falls back to a raw Enter key event. `Ctrl`, `Alt`, or `Meta` combinations with Enter also remain raw key combinations.
 

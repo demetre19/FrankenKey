@@ -357,7 +357,7 @@ public final class SwiftKeyParityInstrumentedTest
         profile.reset_context();
         if (previous.length() > 0)
           profile.record_word(previous);
-        profile.record_commit(expected, typed);
+        profile.record_commit(expected);
       }
     }
 
@@ -903,7 +903,7 @@ public final class SwiftKeyParityInstrumentedTest
   {
     PersonalizationStore profile = PersonalizationStore.empty();
     profile.record_word("no");
-    profile.record_commit("two", "toe");
+    profile.record_commit("two");
     profile.reset_context();
     profile.record_word("no");
     Decoder.Result contextual = decode(1580, "toe", profile);
@@ -914,7 +914,7 @@ public final class SwiftKeyParityInstrumentedTest
     for (int i = 0; i < 4; ++i)
     {
       profile.reset_context();
-      profile.record_commit("It's", "Its");
+      profile.record_commit("It's");
     }
     profile.reset_context();
     Decoder.Result repeated = decode(1581, "Its", profile);
@@ -995,11 +995,11 @@ public final class SwiftKeyParityInstrumentedTest
     store.record_word("im");
     for (int count = 1; count < 4; count++)
     {
-      store.record_commit("i'm", "Im");
+      store.record_commit("i'm");
       assertNull("Learned apostrophe preference must retain the four-choice threshold.",
           decode(1100 + count, "Im", store).autocorrection);
     }
-    store.record_commit("i'm", "Im");
+    store.record_commit("i'm");
     Decoder.Result learned = decode(1104, "Im", store);
     assertNotNull("The fourth accepted Im to I'm choice must autocorrect on Space.",
         learned.autocorrection);

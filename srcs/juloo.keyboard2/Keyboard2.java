@@ -1876,13 +1876,18 @@ public class Keyboard2 extends InputMethodService
               startActivity(intent);
             })
         .create();
+      show_learning_dialog(dialog, token);
+    }
+
+    private void show_learning_dialog(AlertDialog dialog, IBinder token)
+    {
       dialog.setCanceledOnTouchOutside(true);
       dialog.setOnDismissListener(_dialog -> {
           if (_learning_review_dialog == dialog)
             _learning_review_dialog = null;
         });
       _learning_review_dialog = dialog;
-      Utils.show_dialog_on_ime(dialog, token);
+      Utils.show_prompt_on_ime(dialog, token);
     }
 
     public void confirm_unlearn_word(String word, final Runnable positive_action)
@@ -1891,7 +1896,8 @@ public class Keyboard2 extends InputMethodService
           || _keyboard_container_view == null)
         return;
       IBinder token = _keyboard_container_view.getWindowToken();
-      if (token == null)
+      if (token == null || (_learning_review_dialog != null
+            && _learning_review_dialog.isShowing()))
         return;
       AlertDialog dialog = new AlertDialog.Builder(new ContextThemeWrapper(
             Keyboard2.this, _config.theme))
@@ -1901,8 +1907,7 @@ public class Keyboard2 extends InputMethodService
         .setPositiveButton(R.string.adaptive_unlearn_confirm_positive,
             (_dialog, _which) -> positive_action.run())
         .create();
-      dialog.setCanceledOnTouchOutside(true);
-      Utils.show_dialog_on_ime(dialog, token);
+      show_learning_dialog(dialog, token);
     }
 
     public InputConnection getCurrentInputConnection()

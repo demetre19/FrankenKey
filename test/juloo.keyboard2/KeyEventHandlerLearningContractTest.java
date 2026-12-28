@@ -182,7 +182,7 @@ public class KeyEventHandlerLearningContractTest
   }
 
   @Test
-  public void backspace_then_selected_suggestion_records_adaptive_pair()
+  public void backspace_then_selected_suggestion_learns_nothing()
       throws Exception
   {
     Harness harness = harness("thus", true, true);
@@ -198,8 +198,24 @@ public class KeyEventHandlerLearningContractTest
 
     assertEquals("Selecting the edited word from suggestions must commit it and its boundary.",
         "this ", harness.receiver.input.text.toString());
-    awaitCounts(harness.prefs, "this", "thus", 1, 1);
-    assertCountsRemain(harness.prefs, "this", "thus", 1, 1);
+    assertCountsRemain(harness.prefs, "this", "thus", 0, 0);
+  }
+
+  @Test
+  public void review_answer_from_an_ended_session_is_ignored()
+      throws Exception
+  {
+    Harness harness = harness("woohoo", true, true);
+    Decoder.RequestKey key = harness.decoder.current_key();
+    awaitResult(harness.decoder, key);
+    harness.handler.keyboard_swiped_up();
+    assertEquals(1, harness.receiver.reviewCalls);
+
+    harness.handler.finished();
+    harness.receiver.confirmReviewLearn();
+    Thread.sleep(100L);
+
+    assertFalse(new PersonalizationStore(harness.prefs).is_learned("woohoo"));
   }
 
   @Test
@@ -252,35 +268,6 @@ public class KeyEventHandlerLearningContractTest
     }
     while (System.nanoTime() < deadline);
     fail("Timed out waiting for rejection count " + source + "->" + target);
-  }
-
-  @Test
-  public void repeated_selected_correction_replays_without_auto_relearning()
-      throws Exception
-  {
-    Harness training = harness("thus", true, true);
-    for (int count = 1; count <= 4; count++)
-    {
-      if (count > 1)
-        training.handler.send_text("thus");
-      backspace(training);
-      backspace(training);
-      training.handler.send_text("is");
-      Decoder.RequestKey selected = installCurrentLiteral(training, "this");
-      training.handler.suggestion_entered(selected, "this");
-      awaitCounts(training.prefs, "this", "thus", count, count);
-    }
-
-    Harness replay = harness("thus", true, true, true, training.prefs);
-    Decoder.RequestKey key = replay.handler._current_request_key;
-    assertNotNull("The reloaded editor word must own an exact decoder request.",
-        key);
-    awaitResult(replay.decoder, key);
-    replay.handler.handle_space_bar();
-
-    assertEquals("Four selected thus-to-this corrections must survive reload and autocorrect the next thus at its Space boundary.",
-        "this ", replay.receiver.input.text.toString());
-    assertCountsRemain(replay.prefs, "this", "thus", 4, 4);
   }
 
   @Test

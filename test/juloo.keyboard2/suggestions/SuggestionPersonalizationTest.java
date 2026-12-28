@@ -55,37 +55,6 @@ public class SuggestionPersonalizationTest
   }
 
   @Test
-  public void accepted_literal_touches_build_bounded_private_calibration()
-  {
-    PersonalizationStore store = new PersonalizationStore(_prefs);
-    TouchTrace trace = new TouchTrace();
-    for (int i = 0; i < 4; ++i)
-      trace.add(TouchTrace.entry(70f, 46f, 50f, 50f, 100f, 80f));
-
-    for (int i = 0; i < 5; ++i)
-      store.record_commit("test", null, "test", trace.snapshot());
-
-    PersonalizationStore reloaded = new PersonalizationStore(_prefs);
-    PersonalizationStore.Stats stats = PersonalizationStore.stats(_prefs);
-    assertEquals("Every complete accepted literal touch may contribute one calibration sample.",
-        20, stats.calibratedTouches);
-    assertEquals("The persisted horizontal bias must reflect the user's accepted touch center.",
-        0.2f, reloaded.touch_offset_x(), 0.0001f);
-    assertEquals("The persisted vertical bias must retain its normalized center.",
-        -0.05f, reloaded.touch_offset_y(), 0.0001f);
-
-    reloaded.record_commit("word", "wird", "wird", trace.snapshot());
-    assertEquals("Corrected source touches are ambiguous and must never train key geometry.",
-        20, PersonalizationStore.stats(_prefs).calibratedTouches);
-
-    PersonalizationStore.clear(_prefs);
-    PersonalizationStore cleared = new PersonalizationStore(_prefs);
-    assertEquals(0, PersonalizationStore.stats(_prefs).calibratedTouches);
-    assertEquals(0f, cleared.touch_offset_x(), 0f);
-    assertFalse(PersonalizationStore.has_data(_prefs));
-  }
-
-  @Test
   public void deliberate_correction_targets_persist_and_order_by_count_then_text()
   {
     PersonalizationStore store = new PersonalizationStore(_prefs);
@@ -103,7 +72,7 @@ public class SuggestionPersonalizationTest
   public void settings_word_management_separates_explicit_teaching()
   {
     PersonalizationStore store = new PersonalizationStore(_prefs);
-    store.record_commit("ordinary", null);
+    store.record_commit("ordinary");
 
     assertTrue(store.learn_word("zebra"));
     assertTrue(store.learn_word("OMP"));
@@ -232,8 +201,8 @@ public class SuggestionPersonalizationTest
     PersonalizationStore store = new PersonalizationStore(_prefs);
     for (int i = 0; i < 20; i++)
     {
-      store.record_commit("kn", null);
-      store.record_commit("ordinary", null);
+      store.record_commit("kn");
+      store.record_commit("ordinary");
     }
 
     PersonalizationStore reloaded = new PersonalizationStore(_prefs);
@@ -244,34 +213,17 @@ public class SuggestionPersonalizationTest
   }
 
   @Test
-  public void touch_backed_ordinary_commits_never_enter_vocabulary()
-  {
-    PersonalizationStore store = new PersonalizationStore(_prefs);
-    TouchTrace trace = new TouchTrace();
-    for (int i = 0; i < 3; ++i)
-      trace.add(TouchTrace.entry(52f, 50f, 50f, 50f, 100f, 80f));
-    for (int i = 0; i < 20; i++)
-      store.record_commit("nad", null, "nad", trace.snapshot());
-
-    PersonalizationStore reloaded = new PersonalizationStore(_prefs);
-    assertEquals("The IME commit path must not learn literals it merely saw.",
-        0, reloaded.word_count("nad"));
-    assertFalse(reloaded.is_learned("nad"));
-    assertEquals(Collections.emptyList(), reloaded.learned_words());
-    assertEquals("Touch calibration still learns from accepted literals.",
-        60, PersonalizationStore.stats(_prefs).calibratedTouches);
-  }
-
-  @Test
-  public void vocabulary_policy_v2_removes_words_learned_by_ordinary_commits()
+  public void vocabulary_policy_v3_removes_everything_learned_automatically()
   {
     _prefs.edit()
       .putStringSet(PersonalizationStore.PREF_WORDS,
           setOf("nad\t12", "wierd\t3", "zebra\t1", "the\t2"))
       .putStringSet(PersonalizationStore.PREF_TAUGHT_WORDS, setOf("zebra"))
       .putStringSet(PersonalizationStore.PREF_CORRECTIONS,
-          setOf("teh\tthe\t2"))
-      .putInt(PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 1)
+          setOf("teh\tthe\t2", "atop\tstop\t5"))
+      .putStringSet(PersonalizationStore.PREF_REPLACEMENTS,
+          setOf("agol\tago"))
+      .putInt(PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 2)
       .putInt(PersonalizationStore.PREF_TOUCH_SAMPLES, 9)
       .commit();
 
@@ -280,9 +232,12 @@ public class SuggestionPersonalizationTest
     assertEquals(0, migrated.word_count("nad"));
     assertEquals(0, migrated.word_count("wierd"));
     assertEquals(Arrays.asList("zebra"), migrated.taught_words());
-    assertEquals(Arrays.asList("the"), migrated.learned_words());
-    assertEquals(9, PersonalizationStore.stats(_prefs).calibratedTouches);
-    assertEquals(2, _prefs.getInt(
+    assertEquals(Collections.emptyList(), migrated.learned_words());
+    assertEquals(0, migrated.correction_count("atop", "stop"));
+    assertEquals("Replacement rules the user wrote must survive.",
+        "ago", migrated.replacement_rule("agol").target);
+    assertEquals(0, PersonalizationStore.stats(_prefs).calibratedTouches);
+    assertEquals(3, _prefs.getInt(
           PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 0));
   }
 
@@ -307,20 +262,16 @@ public class SuggestionPersonalizationTest
 
     assertEquals("Explicit teaching must survive cleanup.",
         Arrays.asList("omp"), migrated.taught_words());
-    assertEquals("Historical correction targets must survive cleanup because old evidence cannot distinguish automatic from deliberate corrections.",
-        Arrays.asList("the", "word"), migrated.learned_words());
+    assertEquals(Collections.emptyList(), migrated.learned_words());
     assertEquals(0, migrated.word_count("kn"));
     assertEquals(0, migrated.word_count("passive"));
     assertEquals(0, migrated.bigram_count("kn", "passive"));
-    assertEquals("Touch calibration is unrelated to vocabulary pollution and must be preserved.",
-        17, PersonalizationStore.stats(_prefs).calibratedTouches);
-    assertEquals(2, _prefs.getInt(
-          PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 0));
+    assertEquals(0, PersonalizationStore.stats(_prefs).calibratedTouches);
 
-    migrated.record_selected_correction("sally", "silly");
-    PersonalizationStore reloaded = new PersonalizationStore(_prefs);
-    assertEquals("The one-time migration must not delete later deliberate corrections on restart.",
-        Arrays.asList("silly", "the", "word"), reloaded.learned_words());
+    migrated.learn_word("silly");
+    assertEquals("The one-time migration must not delete later teaching on restart.",
+        Arrays.asList("omp", "silly"),
+        new PersonalizationStore(_prefs).taught_words());
   }
 
 
@@ -800,13 +751,10 @@ public class SuggestionPersonalizationTest
             "cafe\u0301 re\u0301sume\u0301\t3"))
       .putStringSet(PersonalizationStore.PREF_CORRECTIONS, setOf(
             "thy\u0301s\tthis\t4", "thýs\tthis\t3"))
+      .putInt(PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 3)
       .commit();
 
     PersonalizationStore store = new PersonalizationStore(_prefs);
-    assertEquals("The policy migration must remove passive Unicode word rows.",
-        0, store.word_count("résumé"));
-    assertEquals("The policy migration must clear historical passive bigrams.",
-        0, store.bigram_count("café", "résumé"));
     assertEquals("Equivalent decomposed and precomposed correction rows must merge without inflating observations.",
         4, store.correction_count("thýs", "this"));
 
@@ -863,6 +811,7 @@ public class SuggestionPersonalizationTest
             "gello\thello\t2\textra",
             "Gello\thello\t2",
             "wello\tjello\t5"))
+      .putInt(PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 3)
       .commit();
 
     PersonalizationStore store = new PersonalizationStore(_prefs);
@@ -1065,7 +1014,7 @@ public class SuggestionPersonalizationTest
   public void repeated_apostrophe_preference_overrides_only_learned_spelling()
   {
     PersonalizationStore store = PersonalizationStore.empty();
-    store.record_commit("im", null);
+    store.record_commit("im");
     for (int count = 1; count <= 4; count++)
     {
       store.record_selected_correction("Im", "i'm");
@@ -1182,7 +1131,9 @@ public class SuggestionPersonalizationTest
     SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("stored_completion_pairs", Context.MODE_PRIVATE);
     prefs.edit().putStringSet(PersonalizationStore.PREF_CORRECTIONS,
         new java.util.HashSet<String>(java.util.Arrays.asList(
-            "the\tthem\t9", "thys\tthis\t9"))).commit();
+            "the\tthem\t9", "thys\tthis\t9")))
+      .putInt(PersonalizationStore.PREF_VOCABULARY_POLICY_VERSION, 3)
+      .commit();
 
     PersonalizationStore store = new PersonalizationStore(prefs);
 
