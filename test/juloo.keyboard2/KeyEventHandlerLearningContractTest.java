@@ -315,6 +315,104 @@ public class KeyEventHandlerLearningContractTest
     assertCountsRemain(crossed.prefs, "this", "thus", 0, 0);
   }
 
+  @Test
+  public void completion_taps_never_override_the_shorter_typed_word()
+      throws Exception
+  {
+    Harness training = harness("the", true, true);
+    for (int count = 1; count <= 5; count++)
+    {
+      if (count > 1)
+        training.handler.send_text("the");
+      Decoder.RequestKey key = training.handler._current_request_key;
+      awaitResult(training.decoder, key);
+      installCorrection(training.decoder, key, "the", "them");
+      training.handler.suggestion_entered(key, "them");
+    }
+    training.handler.send_text("x");
+    Thread.sleep(200L);
+
+    Harness replay = harness("the", true, true, true, training.prefs);
+    awaitResult(replay.decoder, replay.handler._current_request_key);
+    replay.handler.handle_space_bar();
+
+    assertEquals("Finishing a word from the strip must not turn its prefix into a typo.",
+        "the ", replay.receiver.input.text.toString());
+    assertCountsRemain(training.prefs, "them", "the", 0, 0);
+  }
+
+  @Test
+  public void automatic_correction_teaches_nothing()
+      throws Exception
+  {
+    Harness harness = appliedTehCorrection();
+
+    harness.handler.send_text("x");
+
+    assertCountsRemain(harness.prefs, "the", "teh", 0, 0);
+  }
+
+  @Test
+  public void retyping_a_corrected_word_keeps_it_and_records_the_rejection()
+      throws Exception
+  {
+    Harness harness = appliedTehCorrection();
+    for (int i = 0; i < 4; i++)
+    {
+      int cursor = harness.receiver.input.cursor;
+      backspace(harness);
+      harness.handler.selection_updated(cursor,
+          harness.receiver.input.cursor, harness.receiver.input.cursor);
+    }
+
+    retypeTehAndExpectItKept(harness);
+  }
+
+  @Test
+  public void retyping_after_word_delete_swipe_keeps_the_typed_word()
+      throws Exception
+  {
+    Harness harness = appliedTehCorrection();
+    harness.handler.key_down(
+        KeyValue.sliderKey(KeyValue.Slider.Delete_words_left, 1), true);
+    harness.handler.key_up(
+        KeyValue.sliderKey(KeyValue.Slider.Delete_words_left, 0),
+        Pointers.Modifiers.EMPTY, null);
+    harness.handler.selection_updated(4, 0, 0);
+
+    retypeTehAndExpectItKept(harness);
+  }
+
+  private Harness appliedTehCorrection() throws Exception
+  {
+    SharedPreferences prefs = RuntimeEnvironment.getApplication()
+      .getSharedPreferences("key_event_learning_" + _decoders.size(),
+          Context.MODE_PRIVATE);
+    prefs.edit().clear().commit();
+    Harness harness = harness("teh", true, true, true, prefs);
+    Decoder.RequestKey key = harness.handler._current_request_key;
+    awaitResult(harness.decoder, key);
+    installCorrection(harness.decoder, key, "teh", "the");
+    harness.handler.handle_space_bar();
+    assertEquals("the ", harness.receiver.input.text.toString());
+    return harness;
+  }
+
+  private static void retypeTehAndExpectItKept(Harness harness)
+      throws Exception
+  {
+    assertEquals("", harness.receiver.input.text.toString());
+    harness.handler.send_text("teh");
+    Decoder.RequestKey key = harness.handler._current_request_key;
+    awaitResult(harness.decoder, key);
+    installCorrection(harness.decoder, key, "teh", "the");
+    harness.handler.handle_space_bar();
+
+    assertEquals("Retyping what autocorrect replaced must win.",
+        "teh ", harness.receiver.input.text.toString());
+    awaitRejectionCount(harness.prefs, "teh", "the", 1);
+  }
+
   private static void backspace(Harness harness)
   {
     harness.handler.key_up(KeyValue.getSpecialKeyByName("backspace"),

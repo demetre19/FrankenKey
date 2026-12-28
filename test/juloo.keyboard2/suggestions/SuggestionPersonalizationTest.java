@@ -1176,6 +1176,37 @@ public class SuggestionPersonalizationTest
         0, reloaded.bigram_count("good", "night"));
   }
 
+  @Test
+  public void stored_completion_pairs_are_dropped_on_load() throws Exception
+  {
+    SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("stored_completion_pairs", Context.MODE_PRIVATE);
+    prefs.edit().putStringSet(PersonalizationStore.PREF_CORRECTIONS,
+        new java.util.HashSet<String>(java.util.Arrays.asList(
+            "the\tthem\t9", "thys\tthis\t9"))).commit();
+
+    PersonalizationStore store = new PersonalizationStore(prefs);
+
+    assertEquals(0, store.correction_count("the", "them"));
+    assertEquals(9, store.correction_count("thys", "this"));
+  }
+
+  @Test
+  public void rejections_veto_a_pair_until_evidence_outweighs_them()
+  {
+    PersonalizationStore store = new PersonalizationStore(
+        RuntimeEnvironment.getApplication().getSharedPreferences("rejections_veto_pair", Context.MODE_PRIVATE));
+    assertFalse(store.is_rejected_correction("teh", "the"));
+
+    store.record_correction_rejection("teh", "the");
+    assertTrue(store.is_rejected_correction("teh", "the"));
+    assertFalse("A rejection must only affect its exact pair.",
+        store.is_rejected_correction("teh", "ten"));
+
+    correction(store, "teh", "the", 3);
+    assertFalse("Repeated deliberate choices must win back the pair.",
+        store.is_rejected_correction("teh", "the"));
+  }
+
   private static Decoder.Result decode(String typed, PersonalizationStore store,
       Decoder.DecoderConfig config, long generation)
   {

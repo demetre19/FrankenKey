@@ -22,6 +22,8 @@ import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.LanguageModel;
 import juloo.keyboard2.suggestions.PersonalizationStore;
 import juloo.keyboard2.suggestions.SharedDecoder;
+import juloo.keyboard2.suggestions.WordBigrams;
+import juloo.keyboard2.suggestions.WordFrequencies;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.After;
@@ -63,6 +65,14 @@ public final class SwiftKeyParityInstrumentedTest
     finally { input.close(); }
     _dictionary = Dictionaries.find_by_name(Cdict.of_bytes(bytes), "main");
     assertNotNull("The bundled Australian Cdict must be loadable.", _dictionary);
+    // Rank with the same tables SharedDecoder loads in production.
+    assertNotNull("The bundled pack must install its frequency table.",
+        _languagePack.word_frequencies);
+    _languageModel = _languageModel
+      .with_unigrams(WordFrequencies.load(
+            _languagePack.word_frequencies, _dictionary))
+      .with_word_bigrams(WordBigrams.load(
+            _languagePack.word_bigrams, _dictionary));
   }
 
   @After
@@ -998,6 +1008,28 @@ public final class SwiftKeyParityInstrumentedTest
     assertNotNull("Learned lowercase im must autocorrect on Space.",
         lowercase.autocorrection);
     assertEquals("I'm", lowercase.autocorrection.surface);
+  }
+
+  @Test
+  public void rejectedDictionaryCorrectionIsSuggestedButNeverApplied()
+  {
+    PersonalizationStore profile = PersonalizationStore.empty();
+    Decoder.Result before = decodeFixed(1, "teh", profile);
+    assertNotNull(before.autocorrection);
+    assertEquals("the", before.autocorrection.surface);
+
+    profile.record_correction_rejection("teh", "the");
+
+    Decoder.Result after = decodeFixed(2, "teh", profile);
+    assertNull("A correction the user undid must not fire again.",
+        after.autocorrection);
+    boolean offered = false;
+    for (Decoder.Candidate word : after.words())
+      offered |= "the".equals(word.surface);
+    assertTrue("The undone correction must stay available in the strip.",
+        offered);
+    assertNotNull("Other corrections must be unaffected.",
+        decodeFixed(3, "wierd", profile).autocorrection);
   }
 
   private Decoder.Result decodeFixed(long generation, String typed)

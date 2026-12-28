@@ -563,6 +563,11 @@ public final class Decoder
         && autocorrectEnabled && preferredShortSurface != null
         && !preferredShortSurface.equals(request.typed))
       autocorrection = literalCandidate.with_surface(preferredShortSurface);
+    if (replacementRule == null && autocorrection != null
+        && personalization != null
+        && personalization.is_rejected_correction(
+          request.correctionSource, autocorrection.surface))
+      autocorrection = null;
     String emoji = displayEnabled && boundedInput
       ? query_emoji(emojiDictionary, request.normalized, failure) : null;
     if (autocorrection != null)

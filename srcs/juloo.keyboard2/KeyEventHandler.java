@@ -53,6 +53,9 @@ public final class KeyEventHandler
   boolean _autocorrect_enabled = false;
   private PendingReplacement _pending_replacement = null;
   private ManualCorrection _manual_correction = null;
+  /** The applied correction the user last started deleting. Unlike
+      [_manual_correction] it survives the word being deleted entirely. */
+  private AppliedCorrection _reverted_correction = null;
   private final ArrayDeque<AppliedCorrection> _applied_corrections =
       new ArrayDeque<AppliedCorrection>();
   private boolean _skip_next_word_learning = false;
@@ -368,6 +371,7 @@ public final class KeyEventHandler
     _current_request_key = null;
     _pending_replacement = null;
     _manual_correction = null;
+    _reverted_correction = null;
     _skip_next_word_learning = false;
     _preserve_manual_correction_transition = false;
     _pending_autocorrect_boundary = null;
@@ -388,6 +392,7 @@ public final class KeyEventHandler
     commit_pending_replacement();
     commit_latent_boundaries();
     _manual_correction = null;
+    _reverted_correction = null;
     _skip_next_word_learning = false;
     _delete_selection = null;
     _autocap.finished();
@@ -683,6 +688,7 @@ public final class KeyEventHandler
   private void handle_enter(Pointers.Modifiers mods)
   {
     clear_manual_correction();
+    _reverted_correction = null;
     InputConnection conn = _recv.getCurrentInputConnection();
     if (!has_command_modifier(mods) && _config != null
         && _config.editor_config.has_editor_action && conn != null
@@ -726,13 +732,7 @@ public final class KeyEventHandler
     CurrentlyTypedWord.Snapshot snapshot = _typedword.snapshot();
     String corrected_from = manual_selected_correction_source(snapshot, text);
     boolean should_record = should_use_personalization();
-    /* Reverting a word autocorrect itself wrote and selecting a different
-       suggestion is evidence AGAINST the applied pair: record the rejection
-       so the correction weakens instead of re-firing forever. */
-    AppliedCorrection applied = find_applied_correction(_manual_correction);
-    if (should_record && applied != null && !text.equals(applied.surface))
-      _decoder.reject_correction(_decoder_session, applied.literal,
-          applied.surface);
+    AppliedCorrection reverted = take_reverted_correction(snapshot, text);
     SharedDecoder.CommitToken token = should_record
       ? corrected_from == null
         ? _decoder.prepare_commit(_decoder_session, key, text, null)
@@ -743,6 +743,7 @@ public final class KeyEventHandler
       should_record && !text.equals(snapshot.word)
       ? _decoder.prepare_commit(_decoder_session, key, snapshot.word, null)
       : null;
+    reject_reverted_correction(reverted, should_record);
     if (!commit_correction(text, " ", false))
       return;
     if (text.equals(snapshot.word))
@@ -1231,6 +1232,7 @@ public final class KeyEventHandler
     _latent_autocorrect_boundaries.clear();
     _preserve_autocorrect_boundary_transition = false;
     _applied_corrections.clear();
+    _reverted_correction = null;
     clear_manual_correction();
     _decoder.clear_personalization(_decoder_session);
   }
@@ -1295,6 +1297,54 @@ public final class KeyEventHandler
       return;
     _manual_correction = new ManualCorrection(current.word, conn,
         current.boundaryStart);
+    AppliedCorrection applied = find_applied_correction(_manual_correction);
+    if (applied != null)
+      _reverted_correction = applied;
+  }
+
+  /** The applied correction that committing [word] undoes, or [null]. Editing
+      the corrected word in place into anything else undoes it. Once the word
+      was deleted entirely, only retyping the original does: any other word is
+      simply a new one. Consumes the tracked deletion. */
+  private AppliedCorrection take_reverted_correction(
+      CurrentlyTypedWord.Snapshot snapshot, String word)
+  {
+    AppliedCorrection deleted = _reverted_correction;
+    _reverted_correction = null;
+    if (deleted == null)
+      return null;
+    if (manual_target_matches_snapshot(snapshot))
+    {
+      AppliedCorrection edited = find_applied_correction(_manual_correction);
+      if (edited != null)
+        return word.equals(edited.surface) ? null : edited;
+    }
+    if (!word.equalsIgnoreCase(deleted.literal))
+      return null;
+    EditorWord current = editor_word(deleted.connection);
+    return current != null && !current.hasSelection
+      && current.boundaryStart == deleted.boundaryStart ? deleted : null;
+  }
+
+  /** Undoing a correction is evidence against that exact pair. Must run after
+      the action's commit tokens are prepared: it supersedes the request. */
+  private void reject_reverted_correction(AppliedCorrection reverted,
+      boolean should_record)
+  {
+    if (reverted != null && should_record)
+      _decoder.reject_correction(_decoder_session, reverted.literal,
+          reverted.surface);
+  }
+
+  /** Track the applied correction a word-delete gesture just removed. */
+  private void note_deleted_correction(InputConnection conn,
+      String text, int start, int absolute_start)
+  {
+    for (AppliedCorrection applied : _applied_corrections)
+      if (applied.connection == conn
+          && applied.boundaryStart == absolute_start
+          && text.startsWith(applied.surface, start))
+        _reverted_correction = applied;
   }
 
   private String plausible_correction_source(String source, String target)
@@ -1341,7 +1391,9 @@ public final class KeyEventHandler
     else if (snapshot != null && !snapshot.hasSelection
         && snapshot.cursorRelative == 0)
       source = snapshot.word;
-    return plausible_correction_source(source, target);
+    return source != null && target != null
+      && PersonalizationStore.is_correction_evidence(source, target)
+      ? source : null;
   }
 
   private AppliedCorrection find_applied_correction(ManualCorrection manual)
@@ -2335,6 +2387,9 @@ public final class KeyEventHandler
         int selection_start = sel.cursor - remove_before;
         if (conn.setSelection(selection_start, sel.cursor))
           deleted = conn.commitText("", 1);
+        if (deleted)
+          note_deleted_correction(conn, sel.textBeforeCursor, start,
+              selection_start);
       }
       finally
       {
@@ -2867,6 +2922,8 @@ public final class KeyEventHandler
       _typedword.refresh_current_word();
       snapshot = _typedword.snapshot();
     }
+    AppliedCorrection reverted =
+      take_reverted_correction(snapshot, snapshot.word);
     // A short fragment left by a manual edit is a cross-boundary split; do not
     // learn it and skip the following word until the boundary is re-established.
     if (_manual_correction != null
@@ -2896,29 +2953,31 @@ public final class KeyEventHandler
     }
     Decoder.RequestKey key = _current_request_key;
     Decoder.Result result = key == null ? null : _decoder.current_result(key);
-    Decoder.Candidate correction = should_try_autocorrect() && result != null
+    /* What the user typed over an unwanted correction is final. */
+    boolean try_autocorrect = should_try_autocorrect() && reverted == null;
+    Decoder.Candidate correction = try_autocorrect && result != null
       ? result.autocorrection : null;
     if (should_preserve_short_all_caps_source(snapshot.word, correction))
       correction = null;
     if (should_preserve_manual_word_case(snapshot.word, correction))
       correction = null;
-    boolean is_learned_correction = correction != null
-      && (correction.learned || (correction.sourceMask & Decoder.SOURCE_PERSONAL) != 0);
     boolean broad_or_unsafe_edit = _manual_correction != null
       && manual_target_matches_snapshot(snapshot)
       && plausible_correction_source(_manual_correction.source, snapshot.word) == null;
     boolean skip_learning = _skip_next_word_learning || broad_or_unsafe_edit;
     boolean should_record = should_record_personalization() && key != null
-      && !is_learned_correction && !skip_learning;
+      && !skip_learning;
     SharedDecoder.CommitToken literal_token = should_record
       ? _decoder.prepare_commit(_decoder_session, key, snapshot.word, null)
       : null;
     SharedDecoder.CommitToken correction_token = null;
+    /* An automatic correction is the keyboard's guess, not the user's choice:
+       it advances context but must never become learned evidence. */
     if (should_record && correction != null)
       correction_token = correction.surface.equals(snapshot.word)
         ? literal_token
-        : _decoder.prepare_selected_correction(_decoder_session, key,
-            correction.surface, snapshot.word);
+        : _decoder.prepare_commit(_decoder_session, key,
+            correction.surface, null);
     /* Standalone "i" capitalizes even when the decoder proposes a generic
        correction (in/is/it); that correction is almost never intended for
        a single letter. */
@@ -2930,6 +2989,7 @@ public final class KeyEventHandler
       should_record && should_capitalize_i
       ? _decoder.prepare_commit(_decoder_session, key, "I", null)
       : null;
+    reject_reverted_correction(reverted, should_use_personalization());
     if (should_capitalize_i)
     {
       _current_request_key = null;
@@ -2961,7 +3021,7 @@ public final class KeyEventHandler
       else if (send_text(separator))
         commit_prepared(literal_token);
     }
-    else if (should_try_autocorrect()
+    else if (try_autocorrect
         && !_autocap.has_manual_case_override_for_word()
         && stage_pending_autocorrect_boundary(
           snapshot, key, literal_token, separator, false))

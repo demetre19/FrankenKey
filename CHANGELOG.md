@@ -4,6 +4,13 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## Unreleased
+
+- **Words you type correctly stay put:** finishing a word from the suggestion strip (typing `the`, tapping `them`) no longer counts as a typo correction. Previously, after a few taps the keyboard would start changing the shorter word into the longer one. Bad pairs already saved this way are ignored and cleaned up automatically.
+- **Autocorrect no longer teaches itself:** when the keyboard changes a word on its own, that guess is not saved as a learned word or correction. Only words and suggestions you choose are learned.
+- **Undoing a correction works:** delete an unwanted correction, retype your word, and it stays. The keyboard remembers and stops making that same change, while still offering it as a suggestion.
+
+
 ## 2.0.219 — version code 10219 — 2026-11-26
 
 - **Fixed inverted autocorrect learning:** undoing an autocorrect no longer teaches the misspelling you rejected, and typing the same unusual word several times in a row no longer silently adds it to your vocabulary — it goes through the Keep word / Use best / Replace review instead. This is what was polluting learned words with typos.

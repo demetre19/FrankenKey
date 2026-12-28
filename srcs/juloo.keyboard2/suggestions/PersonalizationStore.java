@@ -673,7 +673,7 @@ public final class PersonalizationStore
   {
     source = normalize(source);
     target = normalize(target);
-    if (!is_plausible_correction(source, target))
+    if (!is_correction_evidence(source, target))
       return;
     String previousWord = _last_word;
     boolean changed = increment(_word_counts, target);
@@ -701,7 +701,7 @@ public final class PersonalizationStore
     source = normalize(source);
     target = normalize(target);
     boolean changed = false;
-    if (is_plausible_correction(source, target))
+    if (is_correction_evidence(source, target))
       changed |= increment_correction(new CorrectionPair(source, target));
     if (_last_word != null
         && is_plausible_contextual_correction(source, target))
@@ -798,6 +798,15 @@ public final class PersonalizationStore
     Integer count = _correction_rejection_counts.get(
         new CorrectionPair(normalize(source), normalize(target)));
     return count == null ? 0 : count.intValue();
+  }
+
+  /** Whether the user undid this exact correction at least as strongly as they
+      ever chose it. Such a pair may be suggested but never applied. */
+  boolean is_rejected_correction(String source, String target)
+  {
+    int rejections = correction_rejection_count(source, target);
+    return rejections > 0
+      && 2 * rejections >= correction_count(source, target);
   }
 
   public boolean is_learned(String word)
@@ -1246,6 +1255,15 @@ public final class PersonalizationStore
         MAX_EXACT_CORRECTION_EDITS);
   }
 
+  /** Whether choosing [target] over [source] says [source] was a typo.
+      Finishing a word from its prefix (the -> them) says nothing of the kind,
+      and counting it would let completions rewrite the shorter valid word. */
+  public static boolean is_correction_evidence(String source, String target)
+  {
+    return is_plausible_correction(source, target)
+      && !normalize(target).startsWith(normalize(source));
+  }
+
   static boolean is_plausible_contextual_correction(String source,
       String target)
   {
@@ -1412,7 +1430,10 @@ public final class PersonalizationStore
         continue;
       String source = normalize(entry.substring(0, first));
       String target = normalize(entry.substring(first + 1, second));
-      if (!is_plausible_correction(source, target))
+      if (!is_plausible_correction(source, target)
+          // Earlier builds stored completion taps as typo corrections.
+          || (PREF_CORRECTIONS.equals(preference)
+            && !is_correction_evidence(source, target)))
         continue;
       try
       {

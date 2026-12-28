@@ -994,8 +994,9 @@ public class KeyEventHandlerAutocorrectContractTest
       assertEquals("Accepting the changed " + origin
           + " must not perform a source-restoration commit.",
           1, harness.receiver.input.commitTextCalls);
-      awaitCounts(harness.prefs, "the", "teh", 1, 1);
-      assertCountsRemain(harness.prefs, "the", "teh", 1, 1);
+      int learned = candidateClick ? 1 : 0;
+      awaitCounts(harness.prefs, "the", "teh", learned, learned);
+      assertCountsRemain(harness.prefs, "the", "teh", learned, learned);
 
       harness.handler.key_up(KeyValue.getKeyByName("x"),
           Pointers.Modifiers.EMPTY, null);
@@ -1055,7 +1056,7 @@ public class KeyEventHandlerAutocorrectContractTest
         Pointers.Modifiers.EMPTY, null);
     assertEquals("Backspace must accept the correction and delete only its separator before manual editing.",
         "thus", harness.receiver.input.text.toString());
-    awaitCounts(harness.prefs, "thus", "thys", 1, 1);
+    assertCountsRemain(harness.prefs, "thus", "thys", 0, 0);
 
     for (int i = 0; i < 2; i++)
       harness.handler.key_up(KeyValue.getSpecialKeyByName("backspace"),
@@ -1067,7 +1068,10 @@ public class KeyEventHandlerAutocorrectContractTest
 
     assertEquals("The final user-approved correction and boundary must remain in the editor.",
         "this ", harness.receiver.input.text.toString());
-    assertCountsRemain(harness.prefs, "thus", "thys", 1, 1);
+    assertCountsRemain(harness.prefs, "thus", "thys", 0, 0);
+    assertEquals("Typing over an unwanted correction must count against it.",
+        1, new PersonalizationStore(harness.prefs)
+          .correction_rejection_count("thys", "thus"));
     assertEquals("Manual editing after acceptance must not create source-literal undo learning.",
         0, wordCount(harness.prefs, "thys"));
   }
@@ -1105,8 +1109,9 @@ public class KeyEventHandlerAutocorrectContractTest
       assertEquals("Backspace after the secondary " + origin
           + " must accept the new target and delete only its separator.",
           "thit", harness.receiver.input.text.toString());
-      awaitCounts(harness.prefs, "thit", "this", 1, 1);
-      assertCountsRemain(harness.prefs, "thit", "this", 1, 1);
+      int learned = candidateClick ? 1 : 0;
+      awaitCounts(harness.prefs, "thit", "this", learned, learned);
+      assertCountsRemain(harness.prefs, "thit", "this", learned, learned);
     }
   }
 
@@ -1428,14 +1433,16 @@ public class KeyEventHandlerAutocorrectContractTest
         String origin = candidateClick ? "candidate click" : "separator autocorrect";
         String acceptance = finish ? "an accepted editor finish"
           : "the next non-Backspace key-down/key-up pair";
-        awaitCounts(harness.prefs, "the", "teh", 1, 1);
-        assertCountsRemain(harness.prefs, "the", "teh", 1, 1);
+        // Only the user's own choice is evidence, and only once.
+        int learned = candidateClick ? 1 : 0;
+        awaitCounts(harness.prefs, "the", "teh", learned, learned);
+        assertCountsRemain(harness.prefs, "the", "teh", learned, learned);
         assertEquals("A changed " + origin + " followed by " + acceptance
-            + " must record the accepted target exactly once.",
-            1, wordCount(harness.prefs, "the"));
+            + " must record the target only when the user chose it.",
+            learned, wordCount(harness.prefs, "the"));
         assertEquals("A changed " + origin + " followed by " + acceptance
-            + " must record the typo pair exactly once.",
-            1, correctionCount(harness.prefs, "teh", "the"));
+            + " must record the typo pair only when the user chose it.",
+            learned, correctionCount(harness.prefs, "teh", "the"));
       }
   }
 
@@ -1452,7 +1459,7 @@ public class KeyEventHandlerAutocorrectContractTest
 
     assertEquals("Backspace at a moved cursor must not rewrite the corrected suffix at its old insertion point.",
         "the ", moved.receiver.input.text.toString());
-    awaitCounts(moved.prefs, "the", "teh", 1, 1);
+    assertCountsRemain(moved.prefs, "the", "teh", 0, 0);
 
     Harness changed = harness("teh", true, true);
     commitChangedReplacement(changed, true);
