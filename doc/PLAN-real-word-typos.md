@@ -10,8 +10,9 @@ says as much as the words before it.
 
 ## Outcome
 
-When the word after a slip is finished, FrankenKey corrects the slip:
-`one or the` + space → `one of the`. It changes a word only when the evidence
+Once the words after a slip make it clear, FrankenKey corrects it:
+`one or the best` + space → `one of the best`, while `one or the other` stays.
+It changes a word only when the evidence
 is strong, and undoing the change stops that correction from being repeated.
 
 ## Evidence
@@ -34,6 +35,17 @@ set on half the lines and scored on the other half.
 - Averaging both methods did not beat the neural model alone.
 - Next word in the top 3, same lines: current table 26.6 %, model 30.0 %,
   simple mix 30.3 %.
+- One following word is not always enough. Model margin for `or` → `of`, where
+  the strict setting changes a word above 7.3:
+
+  | Typed | After `the` | After the next word |
+  |---|---|---|
+  | `one or the other` | 8.8 (wrongly changed) | 4.3 (kept) |
+  | `one or the best` | 8.8 | 11.0 (fixed) |
+
+  So a filler word such as `the`, `a` or `my` must not settle it alone. The
+  scores in the table above are for one following word; the two-word rule is
+  not measured yet.
 - Limits: slips are generated, not recorded from a person, and phone speed is
   unmeasured. Several "spoiled" words were slang or names (`em`, `tim`).
 
@@ -54,7 +66,8 @@ file `en.nwp.bin`, SHA-256
 
 1. **Repeatable test.** Add `scripts/eval_real_word_typos.py` with the method
    above, plus must-fix pairs (`or`/`of`, `form`/`from`, `fro`/`for`) and
-   must-keep sentences.
+   must-keep sentences (`one or the other`, `tea or coffee`, `one or two`).
+   Measure the two-word rule here, before any app work.
 2. **Model reader.** Add a small C++ reader through the existing
    `vendor/Android.mk` build. Check the header, sizes and checksum on load.
    Its scores must match the Python reader. If the model fails to load, the
@@ -64,10 +77,11 @@ file `en.nwp.bin`, SHA-256
    17.7 MB → about 20.5 MB.
 4. **Decision.** On the `SharedDecoder` worker, after a separator, compare the
    previous word with its one-slip neighbours using the words before it and
-   the word just finished. Replace only above the strict threshold.
+   the word just finished. If that word is a filler (`the`, `a`, `my`), wait
+   for one more word. Replace only above the strict threshold.
 5. **Editor change.** Reuse the delayed correction path in `KeyEventHandler`
    (`replace_latent_word`, `note_applied_correction`), extended to a word one
-   place back. Check that the text is unchanged first; keep the cursor where
+   or two places back. Check that the text is unchanged first; keep the cursor where
    it is.
 6. **Better predictions.** Mix the model into `decode_next_words`, only if the
    on-device score improves and typing stays as responsive.
