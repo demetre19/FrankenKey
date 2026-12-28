@@ -154,11 +154,22 @@ public final class LayoutModifier
   }
 
   /** Modify the pin entry layout. [main_kw] is used to map the digits into the
-      same script. */
+      same script. The action key takes the label the app asked for, or becomes
+      Enter if the app has no action. */
   public static KeyboardData modify_pinentry(KeyboardData kw, KeyboardData main_kw)
   {
-    KeyboardData.MapKeyValues m = numpad_script_map(main_kw.numpad_script);
-    return m == null ? kw : kw.mapKeys(m);
+    final KeyboardData.MapKeyValues script =
+      numpad_script_map(main_kw.numpad_script);
+    final KeyValue action = globalConfig.editor_config.action_key_replacement;
+    return kw.mapKeys(new KeyboardData.MapKeyValues() {
+      public KeyValue apply(KeyValue key, boolean localized)
+      {
+        if (key.getKind() == KeyValue.Kind.Event
+            && key.getEvent() == KeyValue.Event.ACTION)
+          return action != null ? action : KeyValue.getKeyByName("enter");
+        return script == null ? key : script.apply(key, localized);
+      }
+    });
   }
 
   /** Modify the number row according to [main_kw]'s script. */

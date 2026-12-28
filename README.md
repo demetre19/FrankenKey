@@ -118,6 +118,7 @@ Everyday mode is the default. It includes:
 - A simple bottom row with `123`, `Fn`, Space, punctuation, and Enter.
 - Fast edit gestures on `z`, `x`, `c`, and `v` for Select all, Cut, Copy, and Paste.
 - Clean numeric and symbol pages.
+- A number pad for PIN, phone and number fields, with large digits in the middle and the other keys around them.
 - Voice typing on the bottom-right action key without crowding the Spacebar.
 - A Keyboard setting can hide the dedicated full-stop key beside the Spacebar and expand the Spacebar into the freed width.
 - Hidden power gestures that remain available without filling every key with labels.

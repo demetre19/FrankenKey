@@ -580,7 +580,8 @@ public final class KeyboardData
       Normal,
       Action, // Generally Shift, Delete and keys on the bottom row
       Space_bar,
-      Suggestion;
+      Suggestion,
+      Digit; // Digits of a number pad, drawn like Normal with a larger label
 
       public static Role parse(String str)
       {
@@ -589,6 +590,7 @@ public final class KeyboardData
           case "action": return Action;
           case "space_bar": return Space_bar;
           case "suggestion": return Suggestion;
+          case "digit": return Digit;
           default: case "normal": return Normal;
         }
       }

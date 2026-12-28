@@ -1,29 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <keyboard width="5.0" bottom_row="false">
   <row>
-    <key key0="1"/>
-    <key key0="2"/>
-    <key key0="3"/>
-    <key width="2" role="action" key0="backspace" key2="hide delete"/>
+    <key width="0.7" role="action" key0="+"/>
+    <key width="1.2" role="digit" key0="1"/>
+    <key width="1.2" role="digit" key0="2"/>
+    <key width="1.2" role="digit" key0="3"/>
+    <key width="0.7" role="action" key0="backspace" key2="hide delete"/>
   </row>
   <row>
-    <key key0="4"/>
-    <key key0="5"/>
-    <key key0="6"/>
-    <key role="action" key0="+"/>
-    <key role="action" key0="-"/>
+    <key width="0.7" role="action" key0="-"/>
+    <key width="1.2" role="digit" key0="4"/>
+    <key width="1.2" role="digit" key0="5"/>
+    <key width="1.2" role="digit" key0="6"/>
+    <key width="0.7" role="action" key0="*"/>
   </row>
   <row>
-    <key key0="7"/>
-    <key key0="8"/>
-    <key key0="9"/>
-    <key role="action" key0="\#"/>
-    <key role="action" key0=","/>
+    <key width="0.7" role="action" key0="\#"/>
+    <key width="1.2" role="digit" key0="7"/>
+    <key width="1.2" role="digit" key0="8"/>
+    <key width="1.2" role="digit" key0="9"/>
+    <key width="0.7" role="action" key0="/"/>
   </row>
   <row>
-    <key role="action" key0="switch_text"/>
-    <key width="2" key0="0"/>
-    <key role="action" key0="."/>
-    <key role="action" key0="action" key1="hide loc voice_typing" key2="hide enter" key4="hide gif"/>
+    <key width="0.7" role="action" key0="switch_text"/>
+    <key width="1.2" role="action" key0=","/>
+    <key width="1.2" role="digit" key0="0"/>
+    <key width="1.2" role="action" key0="."/>
+    <key width="0.7" role="action" key0="action" key1="hide loc voice_typing" key2="hide enter" key4="hide gif"/>
   </row>
 </keyboard>

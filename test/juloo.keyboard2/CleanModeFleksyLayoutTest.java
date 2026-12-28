@@ -283,59 +283,69 @@ public class CleanModeFleksyLayoutTest
   }
 
   @Test
-  public void portrait_numeric_layout_is_a_clean_five_column_pad()
+  public void portrait_number_pads_center_large_digits_between_narrow_keys()
       throws Exception
   {
-    List<Element> rows = directRows(
-        parseLayout("res/xml/numeric.xml").getDocumentElement());
-
-    assertEquals("Portrait numeric input must remain a compact four-row pad.",
-        4, rows.size());
-    assertEquals(Arrays.asList("7", "8", "9", "backspace"),
-        primaryNames(directKeys(rows.get(0))));
-    assertEquals(Arrays.asList("4", "5", "6", "+", "-"),
-        primaryNames(directKeys(rows.get(1))));
-    assertEquals(Arrays.asList("1", "2", "3", "#", ","),
-        primaryLabels(rows.get(2)));
-    assertEquals(Arrays.asList("switch_text", "0", ".", "enter"),
-        primaryNames(directKeys(rows.get(3))));
-    assertEquals("Backspace must receive the width of two utility cells.",
-        "2", key(rows.get(0), "backspace").getAttribute("width"));
-    assertEquals("Zero must receive the width of two utility cells.",
-        "2", key(rows.get(3), "0").getAttribute("width"));
-    assertEquals("Voice typing remains available without a distracting corner legend.",
-        "hide loc voice_typing",
-        key(rows.get(3), "enter").getAttribute("key1"));
+    assertNumberPad("res/xml/pin.xml", "123", "456", "789", "action");
+    assertNumberPad("res/xml/numeric.xml", "789", "456", "123", "enter");
   }
 
   @Test
-  public void portrait_pin_layout_is_a_clean_five_column_pad()
+  public void pin_action_key_follows_the_app_and_falls_back_to_enter()
       throws Exception
   {
-    Document layout = parseLayout("res/xml/pin.xml");
-    List<Element> rows = directRows(layout.getDocumentElement());
+    Context context = RuntimeEnvironment.getApplication();
+    Config.initGlobalConfig(
+        context.getSharedPreferences("pin_action_test", Context.MODE_PRIVATE),
+        context.getResources(), false, null);
+    LayoutModifier.globalConfig = Config.globalConfig();
+    KeyboardData pad = KeyboardData.load_string_exn(
+        "<keyboard bottom_row=\"false\"><row><key key0=\"1\"/><key key0=\"action\"/></row></keyboard>");
 
-    assertEquals("Portrait PIN input must remain a compact four-row pad.",
-        4, rows.size());
-    assertEquals("The compact PIN grid must use five equal layout units.",
-        "5.0", layout.getDocumentElement().getAttribute("width"));
-    assertEquals(Arrays.asList("1", "2", "3", "backspace"),
-        primaryNames(directKeys(rows.get(0))));
-    assertEquals(Arrays.asList("4", "5", "6", "+", "-"),
-        primaryNames(directKeys(rows.get(1))));
-    assertEquals(Arrays.asList("7", "8", "9", "#", ","),
-        primaryLabels(rows.get(2)));
-    assertEquals(Arrays.asList("switch_text", "0", ".", "action"),
+    LayoutModifier.globalConfig.editor_config.action_key_replacement = null;
+    List<KeyboardData.Key> keys =
+      LayoutModifier.modify_pinentry(pad, pad).rows.get(0).keys;
+    assertEquals(KeyValue.getKeyByName("1"), keys.get(0).getKeyValue(0));
+    assertEquals(KeyValue.getKeyByName("enter"), keys.get(1).getKeyValue(0));
+
+    KeyValue next = KeyValue.makeActionKey("Next");
+    LayoutModifier.globalConfig.editor_config.action_key_replacement = next;
+    assertEquals(next, LayoutModifier.modify_pinentry(pad, pad)
+        .rows.get(0).keys.get(1).getKeyValue(0));
+  }
+
+  private static void assertNumberPad(String path, String first, String second,
+      String third, String done) throws Exception
+  {
+    List<Element> rows = directRows(parseLayout(path).getDocumentElement());
+    assertEquals(path, 4, rows.size());
+    assertEquals(path, padRow("+", first, "backspace"), primaryLabels(rows.get(0)));
+    assertEquals(path, padRow("-", second, "*"), primaryLabels(rows.get(1)));
+    assertEquals(path, padRow("#", third, "/"), primaryLabels(rows.get(2)));
+    assertEquals(path, Arrays.asList("switch_text", ",", "0", ".", done),
         primaryNames(directKeys(rows.get(3))));
-    for (int row = 0; row < 3; row++)
-      for (Element key : directKeys(rows.get(row)))
-        assertEquals("PIN keys must not render phone-letter or corner legends.",
-            "", key.getAttribute("indication"));
-    assertEquals("PIN voice typing remains available without a corner legend.",
-        "hide loc voice_typing",
-        key(rows.get(3), "action").getAttribute("key1"));
-    assertEquals("PIN GIF remains available without a corner legend.",
-        "hide gif", key(rows.get(3), "action").getAttribute("key4"));
+    for (Element row : rows)
+    {
+      List<Element> keys = directKeys(row);
+      for (int i = 0; i < keys.size(); i++)
+      {
+        Element key = keys.get(i);
+        boolean digit = key.getAttribute("key0").matches("[0-9]");
+        boolean side = i == 0 || i == keys.size() - 1;
+        assertEquals(path, digit ? "digit" : "action", key.getAttribute("role"));
+        assertEquals(path + " must keep the digits in the middle of the pad.",
+            side ? "0.7" : "1.2", key.getAttribute("width"));
+      }
+    }
+    Element last = key(rows.get(3), done);
+    assertEquals("hide loc voice_typing", last.getAttribute("key1"));
+    assertEquals("hide gif", last.getAttribute("key4"));
+  }
+
+  private static List<String> padRow(String left, String digits, String right)
+  {
+    return Arrays.asList(left, digits.substring(0, 1), digits.substring(1, 2),
+        digits.substring(2), right);
   }
 
   @Test
@@ -416,8 +426,10 @@ public class CleanModeFleksyLayoutTest
     int snippetRow = indexOfTag(children, "juloo.keyboard2.snippets.SnippetRowView");
     int keyboardView = indexOfTag(children, "juloo.keyboard2.Keyboard2View");
 
-    assertEquals("Snippet row must remain a direct sibling immediately above Keyboard2View so Clean mode layout swaps cannot cover snippets.",
-        keyboardView - 1, snippetRow);
+    assertEquals("Only the fixed-height suggestion slot may sit between the snippet row and Keyboard2View, so Clean mode layout swaps cannot cover snippets.",
+        keyboardView - 2, snippetRow);
+    assertEquals("@+id/suggestion_slot",
+        children.get(snippetRow + 1).getAttributeNS(ANDROID_NS, "id"));
     assertEquals("@+id/snippet_row",
         children.get(snippetRow).getAttributeNS(ANDROID_NS, "id"));
     assertEquals("@+id/keyboard_view",

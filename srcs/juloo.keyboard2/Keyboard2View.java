@@ -456,7 +456,7 @@ public class Keyboard2View extends View
         drawKeyFrame(canvas, x, y, keyW, keyH, tc_key);
         drawNavigationStartBorder(canvas, k, x, y, keyW, keyH, tc_key);
         if (k.keys[0] != null)
-          drawLabel(canvas, k.keys[0], keyW / 2f + x, y, keyH, isKeyDown, tc_key);
+          drawLabel(canvas, k, x, y, keyW, keyH, isKeyDown, tc_key);
         for (int i = 1; i < 9; i++)
         {
           if (k.keys[i] != null && !k.keyHasFlag(i, KeyboardData.Key.F_HIDDEN))
@@ -559,15 +559,28 @@ public class Keyboard2View extends View
     return sublabel ? tc.subLabelColor : tc.labelColor;
   }
 
-  private void drawLabel(Canvas canvas, KeyValue kv, float x, float y,
-      float keyH, boolean isKeyDown, Theme.Computed.Key tc)
+  /** Size of number pad digits relative to other labels. */
+  static final float DIGIT_LABEL_SCALE = 1.4f;
+
+  private void drawLabel(Canvas canvas, KeyboardData.Key k, float x, float y,
+      float keyW, float keyH, boolean isKeyDown, Theme.Computed.Key tc)
   {
-    kv = modifyKey(kv, _mods);
+    KeyValue kv = modifyKey(k.keys[0], _mods);
     if (kv == null)
       return;
     float textSize = scaleTextSize(kv, true);
+    if (k.role == KeyboardData.Key.Role.Digit)
+      textSize *= DIGIT_LABEL_SCALE;
     Paint p = tc.label_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), labelColor(kv, isKeyDown, false, tc), textSize);
-    canvas.drawText(kv.getString(), x, (keyH - p.ascent() - p.descent()) / 2f + y, p);
+    String label = kv.getString();
+    // The app chooses the label of the action key, which might not fit.
+    if (kv.getKind() == KeyValue.Kind.Event)
+    {
+      float labelW = p.measureText(label);
+      if (labelW > keyW)
+        p.setTextSize(textSize * keyW / labelW);
+    }
+    canvas.drawText(label, x + keyW / 2f, (keyH - p.ascent() - p.descent()) / 2f + y, p);
   }
 
   private void drawSubLabel(Canvas canvas, KeyValue kv, float x, float y,

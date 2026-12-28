@@ -23,7 +23,7 @@ public class KeyboardLayoutSeamTest
   public KeyboardLayoutSeamTest() {}
 
   @Test
-  public void snippet_row_is_direct_sibling_immediately_above_keyboard_view()
+  public void only_the_suggestion_slot_separates_snippet_row_and_keyboard_view()
       throws Exception
   {
     Document layout = parseLayout("res/layout/keyboard.xml");
@@ -42,8 +42,10 @@ public class KeyboardLayoutSeamTest
         snippetRowIndex >= 0);
     assertTrue("Keyboard2View must remain a direct child; the snippet row must not wrap or replace it.",
         keyboardRowIndex >= 0);
-    assertEquals("SnippetRowView must be the direct sibling immediately above Keyboard2View.",
-        keyboardRowIndex - 1, snippetRowIndex);
+    assertEquals("Only the fixed-height suggestion slot may sit between SnippetRowView and Keyboard2View.",
+        keyboardRowIndex - 2, snippetRowIndex);
+    assertEquals("@+id/suggestion_slot",
+        rows.get(snippetRowIndex + 1).getAttributeNS(ANDROID_NS, "id"));
     assertEquals("SnippetRowView id is the runtime lookup contract.",
         "@+id/snippet_row",
         rows.get(snippetRowIndex).getAttributeNS(ANDROID_NS, "id"));

@@ -4,6 +4,13 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## 2.0.225 — version code 10225 — 2026-12-29
+
+- **Number pad laid out around the digits:** the digits sit in the middle, wider and with larger figures. The other keys are narrower and sit around them, with Backspace at the top right.
+- **Two more keys:** `*` and `/` are now on the number pad, for phone codes and dates.
+- **The action key says what it does:** on PIN and code screens it now reads Done, Next or Go, as the app asks, instead of the word Action. It becomes Enter when the app has no action.
+
+
 ## 2.0.224 — version code 10224 — 2026-12-29
 
 - **Space hit instead of a letter:** when your thumb catches the space bar in the middle of a word, the pieces are joined and fixed: `everyrhj g` becomes `everything`, and `ti e` becomes `time`. Pieces that are both real words, such as `in to`, stay as typed.
