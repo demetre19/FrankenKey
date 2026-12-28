@@ -17,17 +17,19 @@ public final class LanguagePack
   public final File word_bigrams;
   /** Optional next-word context table with its own word list. */
   public final File context_words;
+  /** Optional sentence model shared by every English pack. */
+  public final File word_model;
 
   LanguagePack(String id, File root, File hunspell_aff, File hunspell_dic,
       File suggestions, File next_words)
   {
     this(id, root, hunspell_aff, hunspell_dic, suggestions, next_words, null,
-        null, null);
+        null, null, null);
   }
 
   LanguagePack(String id, File root, File hunspell_aff, File hunspell_dic,
       File suggestions, File next_words, File word_frequencies,
-      File word_bigrams, File context_words)
+      File word_bigrams, File context_words, File word_model)
   {
     this.id = id;
     this.root = root;
@@ -38,5 +40,6 @@ public final class LanguagePack
     this.word_frequencies = word_frequencies;
     this.word_bigrams = word_bigrams;
     this.context_words = context_words;
+    this.word_model = word_model;
   }
 }

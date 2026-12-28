@@ -55,8 +55,9 @@ public final class LanguagePackManager
       optional_path(pack_id, root, obj, "word_frequencies");
     File word_bigrams = optional_path(pack_id, root, obj, "word_bigrams");
     File context_words = optional_path(pack_id, root, obj, "context_words");
+    File word_model = optional_path(pack_id, root, obj, "word_model");
     return new LanguagePack(pack_id, root, aff, dic, suggestions, next_words,
-        word_frequencies, word_bigrams, context_words);
+        word_frequencies, word_bigrams, context_words, word_model);
   }
 
   private static File required_path(String pack_id, File root, JSONObject obj,
@@ -85,9 +86,16 @@ public final class LanguagePackManager
     return file;
   }
 
+  /** [path] is inside [root], or inside the folder all packs share when it
+      starts with [SHARED_PREFIX]. */
   private static File resolve_path(String pack_id, File root, String role,
       String path)
   {
+    if (path.startsWith(SHARED_PREFIX))
+    {
+      path = path.substring(SHARED_PREFIX.length());
+      root = new File(root.getAbsoluteFile().getParentFile(), SHARED_DIR);
+    }
     if (new File(path).isAbsolute() || path.equals("..")
         || path.startsWith("../") || path.endsWith("/..")
         || path.indexOf("/../") >= 0)
@@ -123,6 +131,10 @@ public final class LanguagePackManager
     copy_manifest_asset(asset_root, root, obj, "word_frequencies");
     copy_manifest_asset(asset_root, root, obj, "word_bigrams");
     copy_manifest_asset(asset_root, root, obj, "context_words");
+    copy_manifest_asset(asset_root, root, obj, "word_model");
+    // Up to 2.0.221 each pack had its own copy of this file.
+    if (obj.optString("context_words").startsWith(SHARED_PREFIX))
+      new File(root, "context_words.bin").delete();
     return root;
   }
 
@@ -133,7 +145,13 @@ public final class LanguagePackManager
     if (path == null || path.length() == 0)
       return;
     File out = resolve_path(asset_root, root, role, path);
-    copy_asset(asset_root + "/" + path, out);
+    // Too large to rewrite at every start; its name changes with its content.
+    if (role.equals("word_model") && out.isFile())
+      return;
+    copy_asset(path.startsWith(SHARED_PREFIX)
+        ? PACKS_DIR + "/" + SHARED_DIR + "/"
+          + path.substring(SHARED_PREFIX.length())
+        : asset_root + "/" + path, out);
   }
 
   private String read_asset(String path) throws Exception
@@ -150,13 +168,16 @@ public final class LanguagePackManager
     if (parent != null)
       parent.mkdirs();
     InputStream inp = _assets.open(asset_path);
-    FileOutputStream outp = new FileOutputStream(out);
+    File partial = new File(out.getPath() + ".tmp");
+    FileOutputStream outp = new FileOutputStream(partial);
     byte[] buff = new byte[16000];
     int len;
     while ((len = inp.read(buff)) != -1)
       outp.write(buff, 0, len);
     inp.close();
     outp.close();
+    if (!partial.renameTo(out))
+      throw new IOException("Cannot write " + out);
   }
 
   private static boolean is_safe_id(String pack_id)
@@ -169,4 +190,7 @@ public final class LanguagePackManager
 
   public static final String PACKS_DIR = "language_packs";
   public static final String MANIFEST_FILE = "manifest.json";
+  static final String SHARED_DIR = "shared";
+  /** Marks a manifest path that every pack shares. */
+  static final String SHARED_PREFIX = "shared:";
 }

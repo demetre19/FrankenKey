@@ -90,6 +90,7 @@ public final class Decoder
       this ranking gap; word frequency already separates the two. */
   private static final int COMPETING_LENGTH_REPAIR_GAP_Q8 = Q8;
   private static final int NEARBY_SUBSTITUTION_COST_Q8 = 8 * Q8;
+  private static final float NEIGHBOUR_SQUARED_KEYS = 1.6f;
   private static final int UNKNOWN_LITERAL_LENGTH_THRESHOLD = 5;
   private static final int UNKNOWN_LITERAL_LENGTH_PENALTY_Q8 = 3 * Q8 / 2;
   private static final int NEARBY_SPATIAL_EXPANSIONS = 4096;
@@ -3066,6 +3067,19 @@ public final class Decoder
     public int[] symbol_code_points()
     {
       return _symbolCodePoints.clone();
+    }
+
+    /** Whether two keys touch. [from] centres rows that Keyboard2View draws
+        from the left, up to a quarter key off; the limit allows for it. */
+    boolean are_neighbours(int first, int second)
+    {
+      int a = Arrays.binarySearch(_symbolCodePoints, first);
+      int b = Arrays.binarySearch(_symbolCodePoints, second);
+      if (a < 0 || b < 0 || a == b)
+        return false;
+      float dx = (_x[a] - _x[b]) / 2f;
+      float dy = (_y[a] - _y[b]) / 2f;
+      return dx * dx + dy * dy <= NEIGHBOUR_SQUARED_KEYS;
     }
 
     int fixed_substitution_cost_q8(int sourceCodePoint,

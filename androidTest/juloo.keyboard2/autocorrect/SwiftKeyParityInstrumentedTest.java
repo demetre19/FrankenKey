@@ -18,6 +18,8 @@ import juloo.keyboard2.TouchTrace;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.lang.LanguagePack;
 import juloo.keyboard2.lang.LanguagePackManager;
+import juloo.keyboard2.suggestions.ContextRepair;
+import juloo.keyboard2.suggestions.EditorContext;
 import juloo.keyboard2.suggestions.ContextWords;
 import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.LanguageModel;
@@ -117,6 +119,66 @@ public final class SwiftKeyParityInstrumentedTest
       assertEquals("The strip must preview the same repair.", repair[1],
           decodeFast(1, repair[0]).words()[0].surface);
     }
+  }
+
+  @Test
+  public void laterWordsShowWhichRealWordWasMeant() throws Exception
+  {
+    String[] fixed = { "one or>of the best ", "Most or>of the time ",
+      "a cup or>of tea ", "one or>of my friends ", "i'm form>from london ",
+      "this is fro>for you " };
+    String[] kept = { "one or the other ", "you can have one or the other ",
+      "tea or coffee ", "one or two ", "the colour of my car ",
+      "in the centre of town ", "a grey day ", "I don't like the" };
+    WordModel model = WordModel.load(_languagePack.word_model);
+    try
+    {
+      for (String text : fixed)
+      {
+        int at = text.indexOf('>');
+        int start = text.lastIndexOf(' ', at) + 1;
+        String typed = text.substring(0, at)
+          + text.substring(text.indexOf(' ', at));
+        assertEquals(text, start + " "
+            + text.substring(at + 1, text.indexOf(' ', at)),
+            repair(typed, model));
+      }
+      for (String text : kept)
+        for (int end = 1; end <= text.length(); end++)
+          assertNull(text, repair(text.substring(0, end), model));
+    }
+    finally { model.close(); }
+  }
+
+  private String repair(String text, WordModel model) throws Exception
+  {
+    for (ContextRepair.Target target : ContextRepair.targets(
+          new EditorContext(EditorContext.EditorClass.PROSE, false, text, "",
+            null), text.length()))
+    {
+      String word = (String)REPAIR.invoke(null, target, model,
+          ContextWords.load(_languagePack.context_words), _geometry,
+          PersonalizationStore.empty());
+      if (word != null)
+        return target.start + " " + word;
+    }
+    return null;
+  }
+
+  private static final java.lang.reflect.Method REPAIR = repairMethod();
+
+  private static java.lang.reflect.Method repairMethod()
+  {
+    try
+    {
+      java.lang.reflect.Method method = ContextRepair.class.getDeclaredMethod(
+          "repair", ContextRepair.Target.class, ContextRepair.Model.class,
+          ContextWords.class, Decoder.Geometry.class,
+          PersonalizationStore.class);
+      method.setAccessible(true);
+      return method;
+    }
+    catch (NoSuchMethodException e) { throw new AssertionError(e); }
   }
 
   private void assertOffers(String typed, String expected)

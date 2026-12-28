@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import juloo.keyboard2.suggestions.LanguageModel;
+import juloo.keyboard2.suggestions.ContextRepair;
 import juloo.keyboard2.suggestions.ContextWords;
 import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.PersonalizationStore;
@@ -968,6 +969,137 @@ public class KeyEventHandlerAutocorrectContractTest
         typed.receiver.input.text.toString());
   }
 
+  @Test
+  public void later_words_correct_a_typo_that_is_a_real_word()
+      throws Exception
+  {
+    assertTyped("one of the best ", "", "one or the best ");
+    assertTyped("One of the best.", "", "One or the best.");
+    assertTyped("Of the best ", "", "Or the best ");
+    assertTyped("one or the other ", "", "one or the other ");
+    // The two words that settle it must directly follow in one sentence.
+    assertTyped("one or. the best ", "", "one or. the best ");
+    assertTyped("one or, the best ", "", "one or, the best ");
+    // Shouted words and words from before this session are left alone.
+    assertTyped("one OR the best ", "", "one OR the best ");
+    assertTyped("one or the best ", "one or ", "the best ");
+  }
+
+  @Test
+  public void context_repair_keeps_the_cursor_and_further_typing()
+      throws Exception
+  {
+    Harness harness = repairHarness("");
+    type_words(harness, "one or the best ");
+    harness.handler.key_up(KeyValue.makeCharKey('d'),
+        Pointers.Modifiers.EMPTY, null);
+    settle();
+    assertEquals("one of the best d", harness.receiver.input.text.toString());
+    assertEquals(17, harness.receiver.input.cursor);
+    type_words(harness, "ay or the best ");
+    assertEquals("one of the best day of the best ",
+        harness.receiver.input.text.toString());
+  }
+
+  @Test
+  public void undone_context_repair_is_not_repeated() throws Exception
+  {
+    Harness harness = repairHarness("");
+    type_words(harness, "one or the best ");
+    assertEquals("one of the best ", harness.receiver.input.text.toString());
+
+    for (int i = 0; i < 10; i++)
+    {
+      harness.handler.handle_backspace();
+      settle();
+    }
+    assertEquals("one of", harness.receiver.input.text.toString());
+    harness.handler.handle_backspace();
+    settle();
+    type_words(harness, "r the best or the best ");
+    assertEquals("one or the best or the best ",
+        harness.receiver.input.text.toString());
+  }
+
+  @Test
+  public void context_repair_leaves_deliberate_words() throws Exception
+  {
+    Harness picked = repairHarness("one o");
+    picked.handler.suggestion_entered(picked.decoder.current_key(), "or");
+    type_words(picked, "the best ");
+    assertEquals("A picked word is final.", "one or the best ",
+        picked.receiver.input.text.toString());
+
+    Harness edited = repairHarness("");
+    type_words(edited, "one on");
+    edited.handler.handle_backspace();
+    settle();
+    type_words(edited, "r the best ");
+    assertEquals("A hand-corrected word is final.", "one or the best ",
+        edited.receiver.input.text.toString());
+
+    Harness learned = repairHarness("");
+    learned.decoder.learn_word(learned.session, "or");
+    type_words(learned, "one or the best ");
+    assertEquals("A taught word is final.", "one or the best ",
+        learned.receiver.input.text.toString());
+  }
+
+  private void assertTyped(String expected, String existing, String typed)
+      throws Exception
+  {
+    Harness harness = repairHarness(existing);
+    type_words(harness, typed);
+    assertEquals(expected, harness.receiver.input.text.toString());
+  }
+
+  /** Type at a pace that lets each word be checked before the next. */
+  private static void type_words(Harness harness, String text)
+      throws Exception
+  {
+    for (String word : text.split("(?<= )"))
+    {
+      type(harness, word);
+      settle();
+    }
+  }
+
+  /** The bundled model only loads on Android. This one reads "or" as a slip
+      for "of" unless "other" follows. */
+  private Harness repairHarness(String text) throws Exception
+  {
+    Harness harness = predictionHarness(text);
+    Field field = SharedDecoder.class.getDeclaredField("_workerResources");
+    field.setAccessible(true);
+    Object resources = field.get(harness.decoder);
+    Field model = resources.getClass().getDeclaredField("wordModel");
+    model.setAccessible(true);
+    model.set(resources, new ContextRepair.Model()
+        {
+          @Override public boolean knows(String word) { return true; }
+
+          @Override public int better_option(List<String> before,
+              String typed, List<String> options, List<String> after,
+              float margin)
+          {
+            return typed.equals("or") && !after.contains("other")
+              ? options.indexOf("of") : -1;
+          }
+        });
+    return harness;
+  }
+
+  /** Let the worker and the editor callbacks finish. */
+  private static void settle() throws Exception
+  {
+    for (int i = 0; i < 30; i++)
+    {
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(
+          java.time.Duration.ofMillis(10));
+      Thread.sleep(5L);
+    }
+  }
+
   private Harness predictionHarness(String text) throws Exception
   {
     Harness harness = harness(text, true, true);
@@ -993,7 +1125,7 @@ public class KeyEventHandlerAutocorrectContractTest
     model.set(resources, LanguageModel.load(new java.io.File(
             "assets/language_packs/en_AU/next_words.tsv")).with_context_words(
           ContextWords.load(new java.io.File(
-              "assets/language_packs/en_AU/context_words.bin"))));
+              "assets/language_packs/shared/context_words.bin"))));
   }
 
   private static void type(Harness harness, String text) throws Exception
@@ -1679,6 +1811,13 @@ public class KeyEventHandlerAutocorrectContractTest
             KeyEventHandler active_handler = handler_ref[0];
             if (completed != null && active_handler != null)
               active_handler.decoder_result_ready(completed);
+          }
+
+          @Override
+          public void context_repair_found(long session,
+              ContextRepair.Target target, String replacement)
+          {
+            handler_ref[0].context_repair_found(session, target, replacement);
           }
         });
     decoder_ref[0] = decoder;

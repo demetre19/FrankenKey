@@ -233,8 +233,15 @@ On 2,676 generated one-slip typos, right corrections went from 2,247 to
 
 Still open for a full language model: real n-gram probabilities from a
 licence-clean corpus, and context-driven real-word correction
-(`fro` → `for`, "I'm form" → "from"). `PLAN-real-word-typos.md` plans the
-latter.
+(`fro` → `for`, "I'm form" → "from"). The latter shipped in
+2.0.222; see `PLAN-real-word-typos.md`.
+
+Known scoring error: `Decoder.Geometry.from` centres each row, but
+`Keyboard2View` draws rows from the left edge, so the middle letter row is
+scored a quarter key too far right. Correcting it fixes two cases of the
+on-device correction suite and breaks two others (`ths`, the `lke` preview), so
+the correction costs must be retuned with it.
+
 - Ship a pruned word-pair/word-triple model (licence-clean corpus) and
   8-bit log-probability unigrams. Weight language roughly equally with key
   distance (LatinIME `DISTANCE_WEIGHT_LANGUAGE` ≈ 1.12). Use context to fix

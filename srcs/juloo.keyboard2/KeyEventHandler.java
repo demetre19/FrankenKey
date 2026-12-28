@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import juloo.keyboard2.suggestions.ContextRepair;
 import juloo.keyboard2.suggestions.CandidateRole;
 import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.DomainSuggestions;
@@ -58,6 +59,10 @@ public final class KeyEventHandler
   private AppliedCorrection _reverted_correction = null;
   private final ArrayDeque<AppliedCorrection> _applied_corrections =
       new ArrayDeque<AppliedCorrection>();
+  /** Recent words exactly as the user typed them, for [check_context].
+      Corrected, picked and hand-edited words are left out. */
+  private final ArrayDeque<TypedWord> _typed_words =
+      new ArrayDeque<TypedWord>();
   private boolean _skip_next_word_learning = false;
   private boolean _preserve_manual_correction_transition = false;
   private PendingAutocorrectBoundary _pending_autocorrect_boundary = null;
@@ -91,6 +96,7 @@ public final class KeyEventHandler
   private static final int PENDING_BOUNDARY_FOLLOWING_CODEPOINTS = 8;
   private static final int MAX_LATENT_AUTOCORRECT_BOUNDARIES = 48;
   private static final int MAX_TRACKED_APPLIED_CORRECTIONS = 8;
+  private static final int MAX_TRACKED_TYPED_WORDS = 8;
   private static final int MAX_LATE_CORRECTION_SENTENCES = 3;
   private static final int MAX_LATE_CORRECTION_UTF16 = 768;
 
@@ -205,7 +211,7 @@ public final class KeyEventHandler
     final String literal;
     final String surface;
     final InputConnection connection;
-    final int boundaryStart;
+    int boundaryStart;
 
     AppliedCorrection(String literal_, String surface_,
         InputConnection connection_, int boundary_start_)
@@ -214,6 +220,20 @@ public final class KeyEventHandler
       surface = surface_;
       connection = connection_;
       boundaryStart = boundary_start_;
+    }
+  }
+
+  private static final class TypedWord
+  {
+    final String word;
+    final InputConnection connection;
+    int start;
+
+    TypedWord(String word_, InputConnection connection_, int start_)
+    {
+      word = word_;
+      connection = connection_;
+      start = start_;
     }
   }
 
@@ -382,6 +402,7 @@ public final class KeyEventHandler
     _preserve_manual_correction_transition = false;
     _pending_autocorrect_boundary = null;
     _latent_autocorrect_boundaries.clear();
+    _typed_words.clear();
     _preserve_autocorrect_boundary_transition = false;
     InputConnection ic = _recv.getCurrentInputConnection();
     _autocap.started(conf, ic);
@@ -756,6 +777,7 @@ public final class KeyEventHandler
       stage_pending_replacement(token, undo_token, snapshot.word, text, " ",
           false);
     note_suggestion_space();
+    check_context();
   }
 
   /** Remember the space a suggestion added, so a habitual space press right
@@ -1296,17 +1318,86 @@ public final class KeyEventHandler
 
   private void capture_manual_correction_source()
   {
-    if (_manual_correction != null)
-      return;
     InputConnection conn = _recv.getCurrentInputConnection();
     EditorWord current = editor_word(conn);
     if (current == null || current.word.length() == 0)
       return;
-    _manual_correction = new ManualCorrection(current.word, conn,
+    ManualCorrection manual = new ManualCorrection(current.word, conn,
         current.boundaryStart);
-    AppliedCorrection applied = find_applied_correction(_manual_correction);
+    AppliedCorrection applied = find_applied_correction(manual);
+    // Deleting back over later words may reach a corrected one.
+    if (_manual_correction != null
+        && (applied == null
+          || _manual_correction.boundaryStart <= manual.boundaryStart))
+      return;
+    _manual_correction = manual;
     if (applied != null)
       _reverted_correction = applied;
+    forget_typed_word(conn, current.boundaryStart);
+  }
+
+  private void note_typed_word(String word, InputConnection conn, int start)
+  {
+    forget_typed_word(conn, start);
+    if (_typed_words.size() >= MAX_TRACKED_TYPED_WORDS)
+      _typed_words.removeFirst();
+    _typed_words.addLast(new TypedWord(word, conn, start));
+  }
+
+  private void forget_typed_word(InputConnection conn, int start)
+  {
+    for (Iterator<TypedWord> it = _typed_words.iterator(); it.hasNext();)
+    {
+      TypedWord typed = it.next();
+      if (typed.connection == conn && typed.start == start)
+        it.remove();
+    }
+  }
+
+  private boolean is_typed_word(ContextRepair.Target target,
+      InputConnection conn)
+  {
+    for (TypedWord typed : _typed_words)
+      if (typed.connection == conn && typed.start == target.start
+          && typed.word.equals(target.word))
+        return true;
+    return false;
+  }
+
+  /** Ask whether the word just finished shows that an earlier one, typed as a
+      real word, was a slip. */
+  private void check_context()
+  {
+    InputConnection conn = _recv.getCurrentInputConnection();
+    // An unsettled word may still change; its result checks again.
+    if (conn == null || _typed_words.isEmpty() || _decoder_session == 0
+        || _pending_autocorrect_boundary != null || !should_try_autocorrect())
+      return;
+    int cursor = correction_offset(conn, 0);
+    if (cursor < 0)
+      return;
+    List<ContextRepair.Target> targets = new ArrayList<ContextRepair.Target>();
+    for (ContextRepair.Target target
+        : ContextRepair.targets(capture_editor_context(), cursor))
+      if (is_typed_word(target, conn))
+        targets.add(target);
+    if (!targets.isEmpty())
+      _decoder.check_context(_decoder_session, targets);
+  }
+
+  void context_repair_found(long session, ContextRepair.Target target,
+      String replacement)
+  {
+    InputConnection conn = _recv.getCurrentInputConnection();
+    if (session != _decoder_session || conn == null
+        || _manual_correction != null || !should_try_autocorrect()
+        || !is_typed_word(target, conn))
+      return;
+    commit_pending_replacement();
+    if (!replace_earlier_word(conn, target.start, target.word, replacement))
+      return;
+    note_applied_correction(target.word, replacement, conn, target.start);
+    check_context();
   }
 
   /** The applied correction that committing [word] undoes, or [null]. Editing
@@ -1403,6 +1494,7 @@ public final class KeyEventHandler
   {
     if (boundaryStart < 0 || conn == null)
       return;
+    forget_typed_word(conn, boundaryStart);
     for (Iterator<AppliedCorrection> it = _applied_corrections.iterator();
         it.hasNext(); )
     {
@@ -1502,13 +1594,15 @@ public final class KeyEventHandler
     return null;
   }
 
-  private boolean replace_latent_word(LatentAutocorrectBoundary latent,
-      String target)
+  /** Replace [source] at the absolute offset [start], somewhere before the
+      cursor, which stays where it is in the text. */
+  private boolean replace_earlier_word(InputConnection conn, int start,
+      String source, String target)
   {
-    PendingAutocorrectBoundary pending = latent.pending;
-    InputConnection conn = _recv.getCurrentInputConnection();
-    if (conn == null || conn != pending.connection || target == null)
+    if (conn == null || conn != _recv.getCurrentInputConnection()
+        || target == null)
       return false;
+    int end = start + source.length();
     ExtractedTextRequest req = new ExtractedTextRequest();
     req.hintMaxChars = 4096;
     ExtractedText text = conn.getExtractedText(req, 0);
@@ -1516,14 +1610,14 @@ public final class KeyEventHandler
         || text.selectionStart != text.selectionEnd)
       return false;
     int old_cursor = text.startOffset + text.selectionStart;
-    if (old_cursor < latent.wordEnd)
+    if (old_cursor < end)
       return false;
-    int local_start = latent.wordStart - text.startOffset;
-    int local_end = latent.wordEnd - text.startOffset;
+    int local_start = start - text.startOffset;
+    int local_end = end - text.startOffset;
     int local_cursor = old_cursor - text.startOffset;
     if (local_start < 0 || local_end > local_cursor
         || local_cursor > text.text.length()
-        || !pending.source.contentEquals(
+        || !source.contentEquals(
           text.text.subSequence(local_start, local_end)))
       return false;
     if (local_cursor - local_end > MAX_LATE_CORRECTION_UTF16)
@@ -1546,12 +1640,12 @@ public final class KeyEventHandler
           && c != ')' && c != ']')
         after_terminator = false;
     }
-    int delta = target.length() - pending.source.length();
+    int delta = target.length() - source.length();
     boolean replaced = false;
     conn.beginBatchEdit();
     try
     {
-      if (conn.setSelection(latent.wordStart, latent.wordEnd)
+      if (conn.setSelection(start, end)
           && conn.commitText(target, 1))
       {
         replaced = conn.setSelection(old_cursor + delta, old_cursor + delta);
@@ -1565,17 +1659,24 @@ public final class KeyEventHandler
       return false;
     for (LatentAutocorrectBoundary later : _latent_autocorrect_boundaries)
     {
-      if (later.wordStart > latent.wordEnd)
+      if (later.wordStart > end)
       {
         later.wordStart += delta;
         later.wordEnd += delta;
       }
     }
+    for (TypedWord later : _typed_words)
+      if (later.connection == conn && later.start > end)
+        later.start += delta;
+    for (AppliedCorrection later : _applied_corrections)
+      if (later.connection == conn && later.boundaryStart > end)
+        later.boundaryStart += delta;
+    if (_suggestion_space_cursor > end)
+      _suggestion_space_cursor += delta;
     _recv.selection_state_changed(false);
     _typedword.refresh_current_word();
     _autocap.selection_updated(old_cursor, old_cursor + delta);
-    report_editor_correction(conn, pending.correctionOffset,
-        pending.source, target);
+    report_editor_correction(conn, start, source, target);
     return true;
   }
 
@@ -1598,7 +1699,8 @@ public final class KeyEventHandler
       ? _decoder.prepare_commit(pending.sessionEpoch, pending.key,
           correction.surface, null)
       : null;
-    if (replace_latent_word(latent, correction.surface))
+    if (replace_earlier_word(pending.connection, latent.wordStart,
+          pending.source, correction.surface))
     {
       note_applied_correction(pending.source, correction.surface,
           pending.connection, latent.wordStart);
@@ -1738,6 +1840,20 @@ public final class KeyEventHandler
   {
     if (result == null || result.key == null)
       return;
+    int unsettled = unsettled_words();
+    settle_boundary(result);
+    if (unsettled_words() < unsettled)
+      check_context();
+  }
+
+  private int unsettled_words()
+  {
+    return _latent_autocorrect_boundaries.size()
+      + (_pending_autocorrect_boundary == null ? 0 : 1);
+  }
+
+  private void settle_boundary(Decoder.Result result)
+  {
     PendingAutocorrectBoundary pending = _pending_autocorrect_boundary;
     if (pending == null || !pending.key.equals(result.key)
         || pending.sessionEpoch != _decoder_session)
@@ -2969,6 +3085,17 @@ public final class KeyEventHandler
       ? _decoder.prepare_commit(_decoder_session, key, "I", null)
       : null;
     reject_reverted_correction(reverted, should_use_personalization());
+    InputConnection conn = _recv.getCurrentInputConnection();
+    int word_start = conn == null || snapshot.word.length() == 0
+      ? -1 : correction_offset(conn, snapshot.word.length());
+    if (word_start >= 0)
+    {
+      if (try_autocorrect && _manual_correction == null
+          && !_autocap.has_manual_case_override_for_word())
+        note_typed_word(snapshot.word, conn, word_start);
+      else
+        forget_typed_word(conn, word_start);
+    }
     if (should_capitalize_i)
     {
       _current_request_key = null;
@@ -3019,6 +3146,7 @@ public final class KeyEventHandler
       _decoder.invalidate(_decoder_session);
     clear_manual_correction();
     _skip_next_word_learning = false;
+    check_context();
   }
 
   /** Implement autocorrect and optional double-space period insertion. */

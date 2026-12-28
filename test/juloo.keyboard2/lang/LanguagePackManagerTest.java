@@ -50,6 +50,12 @@ public class LanguagePackManagerTest
         root, manifest("hunspell.aff", "hunspell.dic", null, null)
           .replace("}", ",\"word_frequencies\":\"word_frequencies.bin\"}"));
     assertSameCanonicalFile(frequencies, withFrequencies.word_frequencies);
+
+    File model = touch(new File(root.getParentFile(), "shared"), "model.bin");
+    LanguagePack withShared = LanguagePackManager.from_manifest("en_US",
+        root, manifest("hunspell.aff", "hunspell.dic", null, null)
+          .replace("}", ",\"word_model\":\"shared:model.bin\"}"));
+    assertSameCanonicalFile(model, withShared.word_model);
   }
 
   @Test

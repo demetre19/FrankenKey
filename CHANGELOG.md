@@ -4,6 +4,14 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## 2.0.222 — version code 10222 — 2026-12-28
+
+- **Fixes typos that are real words:** `one or the best` becomes `one of the best`, and `I'm form London` becomes `I'm from London`, once the words after the slip show what you meant. `one or the other` and `tea or coffee` stay as typed.
+- **It waits before deciding:** after small words such as `the` or `my` it reads one more word, so a change can land a word or two behind the cursor. Your cursor stays where it is.
+- **You stay in charge:** go back, retype your word, and it stays; that change is not made again. Words you taught, picked from the row or edited by hand are left alone, and it is off wherever autocorrect is off.
+- **Private and offline:** it uses a small sentence model stored in the app, about 4 MB. Nothing you type is saved or sent.
+
+
 ## 2.0.221 — version code 10221 — 2026-12-28
 
 - **The suggestion row keeps predicting:** likely next words now stay up after every word, including after you tap several suggestions in a row. The Reader controls no longer take over the row in the middle of a sentence; they still appear in an empty field.

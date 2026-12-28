@@ -1,6 +1,6 @@
 # Plan: fix typos that are real words
 
-Status: proposed, not started. Follows `PRD-typing-intelligence.md` Part 7.
+Status: built in 2.0.222, without step 6. Follows `PRD-typing-intelligence.md` Part 7.
 
 ## Problem
 
@@ -28,7 +28,8 @@ set on half the lines and scored on the other half.
 | Word counts, plus next word | 48.0 % | 1.5 % | 1.41 |
 | Neural model, words before only | 55.3 % | 3.2 % | 1.06 |
 | **Neural model, plus next word** | **72.3 %** | **2.3 %** | **0.78** |
-| **Same, stricter (proposed default)** | **62.1 %** | **1.7 %** | **0.35** |
+| Same, stricter | 62.1 % | 1.7 % | 0.35 |
+| **As built: waits past fillers, app word list** | **60.3 %** | **1.6 %** | **0.35** |
 
 - "Word counts" used every Tatoeba pair and triple (4.5 million triples), far
   more than the app could ship, so a table in the app would do worse.
@@ -44,8 +45,7 @@ set on half the lines and scored on the other half.
   | `one or the best` | 8.8 | 11.0 (fixed) |
 
   So a filler word such as `the`, `a` or `my` must not settle it alone. The
-  scores in the table above are for one following word; the two-word rule is
-  not measured yet.
+  last row of the table uses this rule; the others use one following word.
 - Limits: slips are generated, not recorded from a person, and phone speed is
   unmeasured. Several "spoiled" words were slang or names (`em`, `tim`).
 
@@ -109,10 +109,7 @@ Nothing typed is stored, and nothing is learned automatically.
 - Checked on the emulator: fix, undo, fast typing, moving the cursor before
   the fix lands, and punctuation instead of a space.
 
-## Decision needed
+## Decision
 
-What happens on a confident match:
-
-- **Change it automatically (recommended).** Same as normal autocorrect, with
-  the same undo.
-- **Only suggest it.** Never spoils a word, but needs a tap every time.
+A confident match is changed automatically, with the same undo as normal
+autocorrect (chosen 2026-12-28).

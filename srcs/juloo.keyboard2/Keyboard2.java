@@ -44,6 +44,7 @@ import juloo.keyboard2.lang.LanguagePack;
 import juloo.keyboard2.lang.LanguagePackManager;
 import juloo.keyboard2.prefs.LayoutsPreference;
 import juloo.keyboard2.suggestions.CandidatesView;
+import juloo.keyboard2.suggestions.ContextRepair;
 import juloo.keyboard2.suggestions.Decoder;
 import juloo.keyboard2.suggestions.PersonalizationStore;
 
@@ -1946,6 +1947,14 @@ public class Keyboard2 extends InputMethodService
               _keyeventhandler.decoder_result_ready(result);
             }
           });
+    }
+
+    @Override
+    public void context_repair_found(long sessionEpoch,
+        ContextRepair.Target target, String replacement)
+    {
+      _keyeventhandler.context_repair_found(sessionEpoch, target,
+          replacement);
     }
 
     @Override

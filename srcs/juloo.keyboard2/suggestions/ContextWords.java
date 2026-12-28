@@ -157,6 +157,35 @@ public final class ContextWords
     return out;
   }
 
+  /** Plain words that one typing slip turns into [typed]. Empty when [typed]
+      is a name or a contraction without its apostrophe. */
+  List<String> slip_sources(String typed, Decoder.Geometry geometry)
+  {
+    List<String> out = new ArrayList<String>();
+    int index = index_of(typed);
+    if (index >= 0 && !typed.equals(_surfaces[index]))
+      return out;
+    for (String word : _surfaces)
+    {
+      if (Math.abs(word.length() - typed.length()) > 1)
+        continue;
+      if (index < 0 && word.indexOf('\'') >= 0
+          && word.replace("'", "").equalsIgnoreCase(typed))
+        return new ArrayList<String>();
+      if (is_plain(word) && ContextRepair.is_one_slip(word, typed, geometry))
+        out.add(word);
+    }
+    return out;
+  }
+
+  private static boolean is_plain(String word)
+  {
+    for (int i = 0; i < word.length(); i++)
+      if (word.charAt(i) < 'a' || word.charAt(i) > 'z')
+        return false;
+    return word.length() > 1;
+  }
+
   private int index_of(String word)
   {
     return word == null ? -1 : Arrays.binarySearch(_words, word);

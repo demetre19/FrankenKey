@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 public class ContextWordsTest
 {
   private static final String BUNDLED =
-    "assets/language_packs/en_AU/context_words.bin";
+    "assets/language_packs/shared/context_words.bin";
 
   @Rule
   public TemporaryFolder temp = new TemporaryFolder();

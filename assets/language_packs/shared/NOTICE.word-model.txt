@@ -1,0 +1,28 @@
+FrankenKey English sentence model (next-word-english-1.bin)
+
+Models trained and released by Destin Moss via youcoded.ai, 2026.
+SPDX-FileCopyrightText: 2026 Destin Moss <https://youcoded.ai>
+
+Unmodified copy of en.nwp.bin from
+https://huggingface.co/youcoded/next-word-english
+revision d0eab5c403782af6fd17c191b8bdf27a6780ac2c
+
+SHA-256:
+d0fd7da65f8b9f12f2375f329e764d74db7556878097709def424b1dd79f710b
+
+Licences: ODC-By 1.0 and CC BY 2.0 FR. Full texts and the upstream notice are
+in licenses/odc-by-1.0.txt, licenses/tatoeba-cc-by-2.0-fr.txt and
+licenses/next-word-english-notice.txt.
+
+Trained on:
+- FineWeb by Hugging Face (ODC-By 1.0), derived from Common Crawl, whose
+  terms of use also apply.
+- Tatoeba, https://tatoeba.org (CC BY 2.0 FR). Contributors are listed in
+  en-CONTRIBUTORS.txt of release language-files-2026-10-22-open-words at
+  https://github.com/itsdestin/swipe-keyboard/releases
+
+The file holds learned weights and a word list, not training text.
+
+Layout, little-endian (vendor/word_model/word_model.cpp reads it): magic
+"SWKBNWP1", header, sorted word list, then 8-bit weights with one scale per
+row for the word vectors, one LSTM layer and the output layer, and a checksum.

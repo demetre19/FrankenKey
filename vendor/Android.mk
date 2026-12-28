@@ -32,3 +32,18 @@ LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
 LOCAL_LDFLAGS += -Wl,--build-id=none
 
 include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+
+LOCAL_CPPFLAGS += -std=c++17 -O3
+LOCAL_SRC_FILES := word_model/word_model.cpp word_model/jni/juloo_keyboard2_autocorrect_WordModel.cxx
+LOCAL_MODULE := libword_model_java
+LOCAL_SDK_VERSION := 21
+LOCAL_LDLIBS += -lc++_static
+
+# Android requires 16K pages
+LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
+# Disable build id to ensure reproducibility, needed for F-Droid
+LOCAL_LDFLAGS += -Wl,--build-id=none
+
+include $(BUILD_SHARED_LIBRARY)

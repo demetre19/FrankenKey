@@ -114,8 +114,7 @@ public final class EditorContext
   private int skip_word_gap(int end)
   {
     while (end > 0
-        && " \t\u00a0,\"()-\u201c\u201d".indexOf(textBeforeCursor.charAt(end - 1))
-          >= 0)
+        && is_word_gap(textBeforeCursor.charAt(end - 1)))
       end--;
     return end;
   }
@@ -128,7 +127,13 @@ public final class EditorContext
     return start;
   }
 
-  private static boolean is_word_char(char c)
+  /** Separates words without ending the sentence. */
+  static boolean is_word_gap(char c)
+  {
+    return " \t\u00a0,\"()-\u201c\u201d".indexOf(c) >= 0;
+  }
+
+  static boolean is_word_char(char c)
   {
     return Character.isLetterOrDigit(c) || Character.isSurrogate(c)
       || c == '\'' || c == '\u2019'

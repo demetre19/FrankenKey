@@ -17,6 +17,7 @@ import juloo.keyboard2.CurrentlyTypedWord;
 import juloo.keyboard2.KeyboardData;
 import juloo.keyboard2.Logs;
 import juloo.keyboard2.autocorrect.Hunspell;
+import juloo.keyboard2.autocorrect.WordModel;
 import juloo.keyboard2.lang.LanguagePack;
 
 /**
@@ -34,6 +35,9 @@ public final class SharedDecoder implements AutoCloseable
     public default void decoder_result_completed(Decoder.Result result) {}
     public default void unknown_word_review_requested(long sessionEpoch,
         String word) {}
+    /** The words around [target] show the user meant [replacement]. */
+    public default void context_repair_found(long sessionEpoch,
+        ContextRepair.Target target, String replacement) {}
   }
 
   /** Immutable candidate-row state. Only READY contains clickable data. */
@@ -542,6 +546,23 @@ public final class SharedDecoder implements AutoCloseable
     }
   }
 
+  /**
+   * Judge [targets] from the words around them once the worker is idle and
+   * report the first that needs replacing. A newer call replaces an older one.
+   */
+  public void check_context(long sessionEpoch,
+      List<ContextRepair.Target> targets)
+  {
+    synchronized (_lock)
+    {
+      if (!is_active_session_locked(sessionEpoch)
+          || !_config.useTypingAssistance || !_config.autocorrectEnabled)
+        return;
+      _contextCheck = new ContextCheck(sessionEpoch, targets, _geometry);
+      ensure_drain_locked();
+    }
+  }
+
   /** Immediately invalidate all candidate/correction targets for this session. */
   public void invalidate(long sessionEpoch)
   {
@@ -901,6 +922,7 @@ public final class SharedDecoder implements AutoCloseable
       _closed = true;
       _active = false;
       _pending = null;
+      _contextCheck = null;
       _retained.clear();
       _completed.clear();
       _latestWord = null;
@@ -923,6 +945,7 @@ public final class SharedDecoder implements AutoCloseable
           _personalization));
     _active = false;
     _pending = null;
+    _contextCheck = null;
     _retained.clear();
     _completed.clear();
     _latestWord = null;
@@ -1291,6 +1314,7 @@ public final class SharedDecoder implements AutoCloseable
       Control control = null;
       InstallState install = null;
       PendingDecode request = null;
+      ContextCheck check = null;
       boolean close = false;
       synchronized (_lock)
       {
@@ -1315,6 +1339,11 @@ public final class SharedDecoder implements AutoCloseable
           _pending = null;
           _running = request;
         }
+        else if (_contextCheck != null)
+        {
+          check = _contextCheck;
+          _contextCheck = null;
+        }
         else
         {
           _drainScheduled = false;
@@ -1333,6 +1362,37 @@ public final class SharedDecoder implements AutoCloseable
         install_state(install);
       else if (request != null)
         run_decode(request);
+      else if (check != null)
+        run_context_check(check);
+    }
+  }
+
+  private void run_context_check(final ContextCheck check)
+  {
+    if (_workerResources.wordModel == null)
+      return;
+    for (final ContextRepair.Target target : check.targets)
+    {
+      final String replacement = ContextRepair.repair(target,
+          _workerResources.wordModel,
+          _workerResources.languageModel.context_words(), check.geometry,
+          _workerPersonalization);
+      if (replacement == null)
+        continue;
+      _mainHandler.post(new Runnable()
+          {
+            @Override public void run()
+            {
+              synchronized (_lock)
+              {
+                if (!is_active_session_locked(check.sessionEpoch))
+                  return;
+              }
+              _callback.context_repair_found(check.sessionEpoch, target,
+                  replacement);
+            }
+          });
+      return;
     }
   }
 
@@ -1365,17 +1425,7 @@ public final class SharedDecoder implements AutoCloseable
   {
     if (_workerResources != null && _workerResources.epoch == epoch)
       return;
-    if (_workerResources != null && _workerResources.hunspell != null)
-    {
-      try
-      {
-        _workerResources.hunspell.close();
-      }
-      catch (RuntimeException e)
-      {
-        Logs.exn("Failed to close Hunspell", e);
-      }
-    }
+    close_native_resources();
 
     WorkerResources next = new WorkerResources(epoch, resources);
     if (resources.languagePack != null)
@@ -1454,6 +1504,19 @@ public final class SharedDecoder implements AutoCloseable
       {
         // Predictions fall back to the short-word and dictionary tables.
         Logs.exn("Failed to load context words", e);
+      }
+    }
+    if (resources.languagePack != null
+        && resources.languagePack.word_model != null)
+    {
+      try
+      {
+        next.wordModel = WordModel.load(resources.languagePack.word_model);
+      }
+      catch (Exception e)
+      {
+        // Typos that are real words stay as typed.
+        Logs.exn("Failed to load word model", e);
       }
     }
     _workerResources = next;
@@ -1864,19 +1927,26 @@ public final class SharedDecoder implements AutoCloseable
     return false;
   }
 
+  private void close_native_resources()
+  {
+    if (_workerResources == null)
+      return;
+    try
+    {
+      if (_workerResources.hunspell != null)
+        _workerResources.hunspell.close();
+      if (_workerResources.wordModel instanceof WordModel)
+        ((WordModel)_workerResources.wordModel).close();
+    }
+    catch (RuntimeException e)
+    {
+      Logs.exn("Failed to close decoder resources", e);
+    }
+  }
+
   private void close_worker()
   {
-    if (_workerResources != null && _workerResources.hunspell != null)
-    {
-      try
-      {
-        _workerResources.hunspell.close();
-      }
-      catch (RuntimeException e)
-      {
-        Logs.exn("Failed to close decoder resources", e);
-      }
-    }
+    close_native_resources();
     _workerResources = null;
     _workerPersonalization = null;
     synchronized (_lock)
@@ -1936,6 +2006,7 @@ public final class SharedDecoder implements AutoCloseable
   private EditorContext _latestEditorContext = EditorContext.EMPTY;
   private Decoder.RequestKey _latestKey;
   private PendingDecode _pending;
+  private ContextCheck _contextCheck;
   private final ArrayDeque<PendingDecode> _retained =
     new ArrayDeque<PendingDecode>();
   private PendingDecode _running;
@@ -1994,6 +2065,21 @@ public final class SharedDecoder implements AutoCloseable
     }
   }
 
+  private static final class ContextCheck
+  {
+    final long sessionEpoch;
+    final List<ContextRepair.Target> targets;
+    final Decoder.Geometry geometry;
+
+    ContextCheck(long sessionEpoch_, List<ContextRepair.Target> targets_,
+        Decoder.Geometry geometry_)
+    {
+      sessionEpoch = sessionEpoch_;
+      targets = targets_;
+      geometry = geometry_;
+    }
+  }
+
   private static final class CompletedDecode
   {
     final PendingDecode envelope;
@@ -2012,6 +2098,7 @@ public final class SharedDecoder implements AutoCloseable
     final ResourceSpec spec;
     Hunspell hunspell;
     LanguageModel languageModel = LanguageModel.empty();
+    ContextRepair.Model wordModel;
     boolean hunspellFailed;
     boolean languageModelFailed;
     boolean cdictFailed;
