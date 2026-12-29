@@ -4,6 +4,57 @@ This file summarizes the 10 most recent major user-visible changes. For download
 
 
 
+## 2.0.226 — version code 10226 — 2026-12-29
+
+- **1 2 3 on top:** every number pad now has 1 2 3 on the top row, like a phone. For calculator order, choose High digits first under NumPad layout in Settings; if you had chosen it before, choose it again.
+
+
+## 2.0.225 — version code 10225 — 2026-12-29
+
+- **Number pad laid out around the digits:** the digits sit in the middle, wider and with larger figures. The other keys are narrower and sit around them, with Backspace at the top right.
+- **Two more keys:** `*` and `/` are now on the number pad, for phone codes and dates.
+- **The action key says what it does:** on PIN and code screens it now reads Done, Next or Go, as the app asks, instead of the word Action. It becomes Enter when the app has no action.
+
+
+## 2.0.224 — version code 10224 — 2026-12-29
+
+- **Space hit instead of a letter:** when your thumb catches the space bar in the middle of a word, the pieces are joined and fixed: `everyrhj g` becomes `everything`, and `ti e` becomes `time`. Pieces that are both real words, such as `in to`, stay as typed.
+- **Short slips that look like initials:** `js` typed in lowercase is now checked against the sentence, so `this js not` becomes `this is not`.
+- **You stay in charge:** delete back into a joined word and retype it your way, and it stays. Words you taught are never joined.
+
+
+## 2.0.223 — version code 10223 — 2026-12-28
+
+- **Autocorrect knows where your keys really are:** the A to L row was measured a quarter of a key too far right. It now matches the keyboard you see, so a slip onto a neighbouring key is judged by the true distance.
+- **Slightly better corrections:** in our typo tests more words came out right and fewer turned into the wrong word. Where you touch a key counts too: `ths` becomes `this`, unless you hit the top of the `s`, near `e`; then it becomes `the`.
+
+
+## 2.0.222 — version code 10222 — 2026-12-28
+
+- **Fixes typos that are real words:** `one or the best` becomes `one of the best`, and `I'm form London` becomes `I'm from London`, once the words after the slip show what you meant. `one or the other` and `tea or coffee` stay as typed.
+- **It waits before deciding:** after small words such as `the` or `my` it reads one more word, so a change can land a word or two behind the cursor. Your cursor stays where it is.
+- **You stay in charge:** go back, retype your word, and it stays; that change is not made again. Words you taught, picked from the row or edited by hand are left alone, and it is off wherever autocorrect is off.
+- **Private and offline:** it uses a small sentence model stored in the app, about 4 MB. Nothing you type is saved or sent.
+
+
+## 2.0.221 — version code 10221 — 2026-12-28
+
+- **The suggestion row keeps predicting:** likely next words now stay up after every word, including after you tap several suggestions in a row. The Reader controls no longer take over the row in the middle of a sentence; they still appear in an empty field.
+- **Suggestions from the first letter:** the row now guesses the whole word you are typing, so `th` offers `the`, `that` and `this`. Saved web addresses no longer push in ahead of everyday words.
+- **Predictions follow your sentence:** they use the two words before the cursor, wherever you move it. Everything runs on the phone from a built-in word list, and nothing you type is saved.
+- **Fewer wrong corrections:** everyday words win over obscure ones (`lke` becomes `like`, not `lek`), and a correct word is no longer swapped for a rarer one because of the word before it.
+- **Long words fit:** long suggestions shrink to fit the row instead of being cut off.
+- **No stray full stops:** pressing Space right after tapping a suggestion no longer turns into a full stop.
+
+
+## 2.0.220 — version code 10220 — 2026-12-28
+
+- **No more automatic learning:** the keyboard saves a word or correction only when you confirm it. Tapping suggestions, typing email addresses and ordinary typing no longer teach it anything.
+- **Swipe up asks again:** swiping up on a word opens the Keep word / Use best / Replace dialog, and the keyboard stays open while you answer. Forgetting a word asks first too.
+- **Clean start for bad corrections:** updating removes the words and corrections earlier versions saved on their own, which were changing valid words (`all` to `app`, `atop` to `stop`). Words you taught, imported email addresses and replacement rules you wrote are kept.
+- **Undoing a correction works:** delete an unwanted correction, retype your word, and it stays. That change is then only offered as a suggestion.
+
+
 ## 2.0.219 — version code 10219 — 2026-11-26
 
 - **Fixed inverted autocorrect learning:** undoing an autocorrect no longer teaches the misspelling you rejected, and typing the same unusual word several times in a row no longer silently adds it to your vocabulary — it goes through the Keep word / Use best / Replace review instead. This is what was polluting learned words with typos.

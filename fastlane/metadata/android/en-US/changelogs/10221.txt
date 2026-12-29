@@ -1,0 +1,6 @@
+- The suggestion row keeps predicting: likely next words now stay up after every word, including after you tap several suggestions in a row. The Reader controls no longer take over the row in the middle of a sentence; they still appear in an empty field.
+- Suggestions from the first letter: the row now guesses the whole word you are typing, so `th` offers `the`, `that` and `this`. Saved web addresses no longer push in ahead of everyday words.
+- Predictions follow your sentence: they use the two words before the cursor, wherever you move it. Everything runs on the phone from a built-in word list, and nothing you type is saved.
+- Fewer wrong corrections: everyday words win over obscure ones (`lke` becomes `like`, not `lek`), and a correct word is no longer swapped for a rarer one because of the word before it.
+- Long words fit: long suggestions shrink to fit the row instead of being cut off.
+- No stray full stops: pressing Space right after tapping a suggestion no longer turns into a full stop.

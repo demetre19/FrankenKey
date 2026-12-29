@@ -1,0 +1,4 @@
+- No more automatic learning: the keyboard saves a word or correction only when you confirm it. Tapping suggestions, typing email addresses and ordinary typing no longer teach it anything.
+- Swipe up asks again: swiping up on a word opens the Keep word / Use best / Replace dialog, and the keyboard stays open while you answer. Forgetting a word asks first too.
+- Clean start for bad corrections: updating removes the words and corrections earlier versions saved on their own, which were changing valid words (`all` to `app`, `atop` to `stop`). Words you taught, imported email addresses and replacement rules you wrote are kept.
+- Undoing a correction works: delete an unwanted correction, retype your word, and it stays. That change is then only offered as a suggestion.

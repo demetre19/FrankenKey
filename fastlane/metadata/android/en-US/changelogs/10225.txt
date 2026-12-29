@@ -1,0 +1,3 @@
+- Number pad laid out around the digits: the digits sit in the middle, wider and with larger figures. The other keys are narrower and sit around them, with Backspace at the top right.
+- Two more keys: `*` and `/` are now on the number pad, for phone codes and dates.
+- The action key says what it does: on PIN and code screens it now reads Done, Next or Go, as the app asks, instead of the word Action. It becomes Enter when the app has no action.

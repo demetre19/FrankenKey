@@ -1,0 +1,3 @@
+- Space hit instead of a letter: when your thumb catches the space bar in the middle of a word, the pieces are joined and fixed: `everyrhj g` becomes `everything`, and `ti e` becomes `time`. Pieces that are both real words, such as `in to`, stay as typed.
+- Short slips that look like initials: `js` typed in lowercase is now checked against the sentence, so `this js not` becomes `this is not`.
+- You stay in charge: delete back into a joined word and retype it your way, and it stays. Words you taught are never joined.
