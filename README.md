@@ -350,9 +350,9 @@ Current signed repository APK:
 
 ```text
 Package: dev.frankenkey.keyboard
-Version: 2.0.219
-Version code: 10219
-SHA-256: 1318f76a5375831a22c446e31bc2d8184e6fd70a0afc8d4567920c1733379215
+Version: 2.0.226
+Version code: 10226
+SHA-256: 4ce376d6c33acc0ccc608aabc3d500624732617b31fed367742d73d19836ad46
 Signing certificate SHA-256: 9fdb36334eb40c87d174a2dca1f5efa26e7e7cf52b0f63aac2ac1d507d4376d9
 ```
 
